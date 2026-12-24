@@ -1,195 +1,94 @@
-# EchoVault
+# EchoVault – AI-Powered Knowledge Management Platform
 
-> **AI-Powered Knowledge Evolution & Intelligence Platform**
+EchoVault is an AI-powered platform that helps users store, organize, search, and interact with their personal knowledge in one place.
 
-EchoVault is an intelligent personal knowledge platform that stores, understands, connects, and tracks the evolution of information across multiple documents and sources.
+Users can upload documents, images, notes, and other files. AI extracts useful information, enables semantic search, and provides answers based on stored content with source references.
 
----
+## Project Links
 
-## Architecture Overview
+| Component | Link |
+|---|---|
+| GitHub Repository | https://github.com/gandhamsriram/echovault |
+| Frontend | https://echovault-frontend-delta.vercel.app |
+| Backend API | https://echovault-backend.vercel.app |
+| AI Service | https://echovault-ai-sigma.vercel.app |
 
-EchoVault uses a clean monorepo architecture with clearly separated applications and services:
+## Main Features
+
+- User registration and login
+- Personal document and file storage
+- AI-powered content extraction
+- Semantic search
+- AI chatbot with document-based answers
+- Source references for AI responses
+- Interactive Knowledge Graph
+- Secure user-specific data access
+
+## Technology Stack
+
+**Frontend:** React, TypeScript, Vite, Tailwind CSS
+
+**Backend:** Node.js, Express, TypeScript
+
+**AI Service:** Python, FastAPI, Google Gemini
+
+**Database & Authentication:** Supabase PostgreSQL, Supabase Auth
+
+**Vector Search:** pgvector
+
+**Deployment:** Vercel
+
+## Project Structure
 
 ```text
 echovault/
-├── frontend/               # Frontend — React, Vite, TypeScript, Tailwind CSS
-├── backend/                # Backend — Node.js, Express, TypeScript (REST API)
-├── ai-service/             # AI Service — Python, FastAPI (Gemini, Embeddings, RAG)
-├── docs/                   # Architecture and design documentation
-├── .env.example            # Root environment reference
-├── .gitignore
-├── package.json            # Monorepo workspace scripts
-├── package-lock.json
-└── README.md
+│
+├── frontend/       # React frontend
+├── backend/        # Express backend API
+├── ai-service/     # Python AI service
+├── supabase/       # Database migrations
+└── docs/           # Project documentation
 ```
 
-### Service Communication Flow
+## Development Phases
 
-```text
-Frontend (React/Vite :5173)
-   │  /api proxy (Vite dev server) or VITE_API_BASE_URL
-   ▼
-Backend API (Express :4000)
-   │  HTTP (AI_SERVICE_URL)
-   ▼
-AI Service (FastAPI :8000)
-```
+| Phase | Description | Status |
+|---|---|---|
+| Phase 1 | Project Setup & Architecture | Completed |
+| Phase 2 | Frontend UI/UX Development | Completed |
+| Phase 3 | Database & Authentication | Completed |
+| Phase 4 | Memory Vault & File Uploads | Completed |
+| Phase 5 | AI Content Extraction & Embeddings | Completed |
+| Phase 6 | Semantic Search & RAG Chatbot | Completed |
+| Phase 7 | Interactive Knowledge Graph | Completed |
+| Phase 8 | Knowledge Evolution & Impact Intelligence | Cancelled |
+| Phase 9 | Cloud Deployment | Completed |
+| Phase 10 | Testing & Final Improvements | Pending |
 
----
+## Getting Started
 
-## Planned Tech Stack
-
-| Layer | Technologies |
-| --- | --- |
-| **Frontend** | React, Vite, TypeScript, Tailwind CSS |
-| **Backend** | Node.js, Express.js, TypeScript, REST APIs |
-| **Database** | Supabase PostgreSQL, pgvector, Supabase Auth, Supabase Storage |
-| **AI** | Python, FastAPI, Gemini API, Embeddings, RAG |
-| **Infra** | Redis, BullMQ, Docker, GitHub |
-
-> **Current status:** Phase 5 — AI Content Extraction, Chunking & Gemini Embeddings (`gemini-embedding-001`, 768-dim `pgvector` HNSW). Semantic search and RAG chat belong to Phase 6.
-
-### Phase 5 Processing Pipeline
-
-```text
-Upload (frontend / Memory Vault)
-   ↓  Supabase Storage (private memory-files bucket) + public.memories row
-POST /api/v1/memories/:id/process (Express proxy forwarding user JWT)
-   ↓
-FastAPI ai-service (verifies JWT, enforces RLS)
-   ↓  Download → Extract (PDF/DOCX/PPTX/XLSX/XLS/CSV/ODT/ODS/ODP/RTF/HTML/EPUB/TXT/MD/Images OCR)
-   ↓  Clean & Chunk (default 800 tokens, 120 overlap)
-   ↓  Embed (Gemini gemini-embedding-001, 768 dimensions)
-   ↓  Store in public.memory_chunks (pgvector HNSW) & update processing_status
-```
-
-### Supported Extraction Formats
-- **Documents:** PDF (PyMuPDF + Gemini Vision OCR fallback for scanned pages), DOCX, RTF, ODT
-- **Presentations:** PPTX, ODP
-- **Spreadsheets:** XLSX, XLS, CSV, ODS
-- **Other:** TXT, MD, HTML/HTM, EPUB
-- **Images (OCR):** PNG, JPG, JPEG, WEBP (via Gemini Vision)
-- **Legacy binary limitation:** `.doc` and `.ppt` require LibreOffice conversion before extraction and return an explicit error message.
-
----
-
-## Prerequisites
-
-- **Node.js** >= 20 (tested with v22)
-- **npm** >= 10
-- **Python** >= 3.11 (tested with 3.12)
-- **Git**
-
----
-
-## Installation
-
-### 1. Clone the repository
+Clone the repository:
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/gandhamsriram/echovault.git
 cd echovault
 ```
 
-### 2. Configure environment variables
+Install the required dependencies for the frontend and backend, and configure the environment variables for Supabase and Gemini.
 
-Copy each service's `.env.example` to `.env`:
+Refer to the project configuration and documentation in [docs/](docs/README.md) for running each service locally.
 
-**PowerShell (Windows):**
-```powershell
-Copy-Item frontend/.env.example frontend/.env
-Copy-Item backend/.env.example backend/.env
-Copy-Item ai-service/.env.example ai-service/.env
-```
+## Deployment
 
-**macOS / Linux:**
-```bash
-cp frontend/.env.example frontend/.env
-cp backend/.env.example backend/.env
-cp ai-service/.env.example ai-service/.env
-```
+The application is deployed using Vercel and Supabase:
 
-### 3. Install JavaScript dependencies (Frontend & Backend)
+- Frontend: [echovault-frontend](https://echovault-frontend-delta.vercel.app) (Vercel)
+- Backend API: [echovault-backend](https://echovault-backend.vercel.app) (Vercel)
+- AI Service: [echovault-ai](https://echovault-ai-sigma.vercel.app) (Vercel)
+- Database, Authentication & Storage: Supabase
 
-From the repository root:
+## Author
 
-```bash
-npm install
-```
+**EchoVault Project**
 
-### 4. Install Python dependencies (AI Service)
-
-```powershell
-cd ai-service
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1   # Windows PowerShell
-# source .venv/bin/activate    # macOS / Linux
-pip install -r requirements.txt
-```
-
----
-
-## Running Locally
-
-Open three terminals from the repository root:
-
-**1. AI Service (FastAPI on port 8000):**
-```powershell
-cd ai-service
-.\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --reload --port 8000
-```
-
-**2. Backend API (Express on port 4000):**
-```bash
-npm run dev:api
-```
-
-**3. Frontend (Vite on port 5173):**
-```bash
-npm run dev:web
-```
-
----
-
-## Health-Check Endpoints
-
-| Service | Endpoint | Description |
-| --- | --- | --- |
-| Backend API | `GET http://localhost:4000/api/v1/health` | Backend liveness check |
-| Backend → AI | `GET http://localhost:4000/api/v1/health/services` | Combined backend + AI service status |
-| AI Service | `GET http://localhost:8000/health` | AI service liveness check |
-| AI Service | `GET http://localhost:8000/api/v1/health` | Versioned AI service health check |
-| AI Docs | `GET http://localhost:8000/docs` | FastAPI interactive OpenAPI docs |
-
----
-
-## Workspace Scripts
-
-Run from the repository root:
-
-| Command | Description |
-| --- | --- |
-| `npm run dev:web` | Start the React/Vite development server |
-| `npm run dev:api` | Start the Express backend in watch mode |
-| `npm run build` | Build both frontend and backend |
-| `npm run typecheck` | Run TypeScript type checks across workspaces |
-
----
-
-## Security Guidelines
-
-- Never hardcode API keys, secrets, or database URLs in source code.
-- Always keep `.env` files out of version control (enforced via `.gitignore`).
-- Only commit `.env.example` templates with placeholder values.
-
----
-
-## Roadmap
-
-- [x] **Phase 1:** Monorepo structure, React/Vite/TS frontend, Node/Express backend, Python/FastAPI AI service, env templates, health checks, and README.
-- [x] **Phase 2:** Complete frontend UI/UX (Warm Neutral Soft Light theme, Inter typography).
-- [x] **Phase 3:** Supabase PostgreSQL schema, Auth, profiles, protected routes, and RLS.
-- [x] **Phase 4:** Private `memory-files` Storage bucket, expanded format uploads, and Office inline previews.
-- [x] **Phase 5:** Document content extraction, sentence-aware chunking, Gemini embeddings (`gemini-embedding-001`, 768-dim), and `pgvector` HNSW migration (`005_knowledge_embeddings.sql`).
-- [ ] **Phase 6:** Semantic search and cited RAG chat.
+An AI-powered knowledge management platform.
