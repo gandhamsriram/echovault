@@ -167,7 +167,7 @@ export function scoreMemoryForRetrieval(
   }
 
   const sim = semanticBoostByMemoryId?.get(memory.id);
-  if (sim && sim >= 0.35) {
+  if (sim && sim >= 0.54) {
     score += Math.round(sim * 40);
   }
 

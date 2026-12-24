@@ -860,7 +860,7 @@ export function AskEchoVaultPage() {
             const sem = await semanticSearch({
               query: semanticQuery,
               top_k: 6,
-              similarity_threshold: retrievalIntent.fileTypeHint === 'image' ? 0.42 : 0.34,
+              similarity_threshold: retrievalIntent.fileTypeHint === 'image' ? 0.54 : 0.38,
               file_type: retrievalIntent.fileTypeHint ?? (fileTypeFilter || null),
             });
             matches = rankMatchingMemories(
