@@ -27,12 +27,12 @@ const pillars = [
   {
     index: '02',
     title: 'AI document understanding',
-    body: 'Automatically extract text, slide and page references, and image OCR, then split and embed content for fast retrieval.',
+    body: 'Automatically read text from documents, slides, spreadsheets, and images so everything is ready to search.',
   },
   {
     index: '03',
-    title: 'Semantic search & RAG chat',
-    body: 'Ask questions across all your files or focus on a single document to get answers grounded in your own uploads with inline citations.',
+    title: 'Cited Q&A',
+    body: 'Ask questions across all your files or focus on a single document to get answers with page and slide references.',
   },
   {
     index: '04',
@@ -125,13 +125,13 @@ export function LandingPage() {
                   <p className="font-mono-tech text-lg font-medium text-[#252923] tabular-nums">
                     20+ types
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[#8C9088]">Docs, slides, sheets, OCR</p>
+                  <p className="mt-0.5 text-[11px] text-[#8C9088]">Docs, slides, sheets, images</p>
                 </div>
                 <div>
                   <p className="font-mono-tech text-lg font-medium text-[#252923] tabular-nums">
-                    768-dim
+                    Natural
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[#8C9088]">Vector semantic search</p>
+                  <p className="mt-0.5 text-[11px] text-[#8C9088]">Search by meaning</p>
                 </div>
                 <div>
                   <p className="font-mono-tech text-lg font-medium text-[#252923] tabular-nums">
@@ -208,7 +208,7 @@ export function LandingPage() {
                             System Architecture Notes.pdf
                           </span>
                           <span className="font-mono-tech text-[11px] text-[#647660]">
-                            18 chunks · indexed
+                            PDF · Ready
                           </span>
                         </div>
                         <div className="flex items-center justify-between px-3.5 py-2.5">
@@ -216,7 +216,7 @@ export function LandingPage() {
                             Internship Project Presentation.pptx
                           </span>
                           <span className="font-mono-tech text-[11px] text-[#647660]">
-                            14 slides · indexed
+                            PPTX · Ready
                           </span>
                         </div>
                         <div className="flex items-center justify-between px-3.5 py-2.5">
@@ -224,7 +224,7 @@ export function LandingPage() {
                             Q4 Research Metrics.xlsx
                           </span>
                           <span className="font-mono-tech text-[11px] text-[#647660]">
-                            3 sheets · indexed
+                            XLSX · Ready
                           </span>
                         </div>
                       </div>
