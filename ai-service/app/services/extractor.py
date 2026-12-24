@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,7 +19,7 @@ from bs4 import BeautifulSoup
 from google.genai import types
 
 from app.config import settings
-from app.services.gemini_client import get_gemini_client
+from app.services.gemini_client import classify_gemini_error, get_gemini_client
 
 
 class ExtractionError(Exception):
@@ -32,6 +35,85 @@ class ExtractedSection:
 def _get_extension(file_name: str) -> str:
     parts = file_name.rsplit(".", 1)
     return parts[1].lower() if len(parts) == 2 else ""
+
+
+IMAGE_UNDERSTANDING_PROMPT = """Analyze this image and return strictly valid JSON with these fields:
+{
+  "ocr_text": "string or null",
+  "visual_description": "string or null",
+  "has_useful_content": true
+}
+
+STRICT RULES:
+1. If readable text is visible (documents, screenshots, signs, labels, slides), transcribe it accurately into "ocr_text" preserving headings and lists. Otherwise set "ocr_text" to null.
+2. Provide a concise, factual "visual_description" (1-3 sentences) of visible objects, scenes, settings, animals, or activities.
+3. PRIVACY GUARDRAIL: NEVER identify people by name, NEVER guess personal relationships (e.g. do not claim someone is a spouse, parent, or friend), and NEVER infer sensitive attributes (race, religion, politics, health, age). Describe people neutrally (e.g. "two people standing outdoors").
+4. If the image is blank, solid color, pure noise, or has no recognizable text or visual content, set "has_useful_content" to false and both text fields to null.
+5. Do not invent details that are not clearly visible."""
+
+
+def _understand_image_bytes(data: bytes, mime_type: str, context_label: str) -> str:
+    """Use Gemini Vision to extract OCR text and a concise neutral visual description."""
+    if not settings.gemini_configured:
+        raise ExtractionError(
+            f"Image understanding required for {context_label}, but GEMINI_API_KEY is not configured."
+        )
+    client = get_gemini_client()
+    response = None
+    last_safe_msg = "AI service timed out or is temporarily unavailable. Please try again shortly."
+
+    for attempt in range(1, 3):
+        try:
+            response = client.models.generate_content(
+                model=settings.gemini_model,
+                contents=[
+                    types.Part.from_bytes(data=data, mime_type=mime_type),
+                    IMAGE_UNDERSTANDING_PROMPT,
+                ],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.1,
+                    max_output_tokens=1500,
+                ),
+            )
+            break
+        except Exception as exc:
+            safe_msg, should_retry, _status = classify_gemini_error(exc)
+            last_safe_msg = safe_msg
+            if not should_retry or attempt >= 2:
+                raise ExtractionError(f"Image analysis failed for {context_label}: {last_safe_msg}") from exc
+            time.sleep(1.5)
+
+    try:
+        raw_text = (response.text or "").strip() if response else ""
+        if not raw_text:
+            return "No readable text or recognizable visual details were detected in this image."
+
+        cleaned = re.sub(r"^```(?:json)?\s*", "", raw_text, flags=re.IGNORECASE)
+        cleaned = re.sub(r"\s*```$", "", cleaned).strip()
+        parsed = json.loads(cleaned)
+        if not isinstance(parsed, dict):
+            return raw_text
+
+        ocr_text = str(parsed.get("ocr_text") or "").strip()
+        visual_desc = str(parsed.get("visual_description") or "").strip()
+        has_content = parsed.get("has_useful_content", True)
+
+        if not has_content and not ocr_text and not visual_desc:
+            return "No readable text or recognizable visual details were detected in this image."
+
+        parts: list[str] = []
+        if visual_desc:
+            parts.append(f"Visual Description: {visual_desc}")
+        if ocr_text:
+            parts.append(f"Extracted Text (OCR):\n{ocr_text}")
+
+        return "\n\n".join(parts) if parts else "No readable text or recognizable visual details were detected in this image."
+    except ExtractionError:
+        raise
+    except json.JSONDecodeError:
+        fallback = (response.text or "").strip() if response else ""
+        return fallback or "No readable text or recognizable visual details were detected in this image."
 
 
 def _ocr_image_bytes(data: bytes, mime_type: str, context_label: str) -> str:
@@ -297,17 +379,25 @@ def _extract_odf(data: bytes, ext: str) -> list[ExtractedSection]:
 def _extract_image(data: bytes, ext: str, mime_type: str | None) -> list[ExtractedSection]:
     from PIL import Image
 
-    # Validate image binary first
-    with Image.open(io.BytesIO(data)) as img:
-        img.verify()
+    # Validate image binary first so corrupt/invalid images fail cleanly
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img.verify()
+    except Exception as exc:
+        raise ExtractionError(
+            f"Invalid or corrupted {ext.upper()} image file."
+        ) from exc
 
-    resolved_mime = mime_type or (
-        "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
+    allowed_image_mimes = {"image/png", "image/jpeg", "image/webp"}
+    resolved_mime = (
+        mime_type.lower().strip()
+        if mime_type and mime_type.lower().strip() in allowed_image_mimes
+        else ("image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}")
     )
-    text = _ocr_image_bytes(data, resolved_mime, f"{ext.upper()} image")
+    text = _understand_image_bytes(data, resolved_mime, f"{ext.upper()} image")
     if not text:
         return []
-    return [ExtractedSection(content=text, location_ref="Image OCR")]
+    return [ExtractedSection(content=text, location_ref="Image Analysis")]
 
 
 LIBREOFFICE_TIMEOUT_SECONDS = 60

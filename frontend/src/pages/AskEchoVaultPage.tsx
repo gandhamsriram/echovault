@@ -48,6 +48,7 @@ import type {
 import { copyAnswerToClipboard } from '../utils/copyAnswer';
 import {
   detectDocumentRetrievalRequest,
+  isImageMemory,
   rankMatchingMemories,
 } from '../utils/documentRetrieval';
 import { buildVaultCitationUrl, cn, formatShortDate } from '../utils/helpers';
@@ -842,26 +843,41 @@ export function AskEchoVaultPage() {
           queryClient.setQueryData(['memories', authUser?.id], allUserMemories);
         }
 
-        let matches = rankMatchingMemories(retrievalIntent.query, allUserMemories);
-        if (matches.length === 0) {
+        let matches = rankMatchingMemories(
+          retrievalIntent.query,
+          allUserMemories,
+          [],
+          retrievalIntent.fileTypeHint,
+        );
+        if (matches.length === 0 && retrievalIntent.query) {
           try {
             const sem = await semanticSearch({
               query: retrievalIntent.query,
               top_k: 5,
-              similarity_threshold: 0.32,
-              file_type: fileTypeFilter || null,
+              similarity_threshold: 0.3,
+              file_type: retrievalIntent.fileTypeHint ?? (fileTypeFilter || null),
             });
-            matches = rankMatchingMemories(retrievalIntent.query, allUserMemories, sem.results);
+            matches = rankMatchingMemories(
+              retrievalIntent.query,
+              allUserMemories,
+              sem.results,
+              retrievalIntent.fileTypeHint,
+            );
           } catch {
             // Fall back to metadata matches only if semantic search is unavailable
           }
         }
 
         if (matches.length === 0) {
+          const notFoundLabel = retrievalIntent.fileTypeHint === 'image'
+            ? retrievalIntent.query
+              ? `image matching **"${retrievalIntent.query}"**`
+              : 'uploaded images'
+            : `file matching **"${retrievalIntent.query}"**`;
           await saveChatMessage(
             convId,
             'assistant',
-            `I couldn't find any file matching **"${retrievalIntent.query}"** in your Memory Vault.`,
+            `I couldn't find any ${notFoundLabel} in your Memory Vault.`,
             [],
           );
           await queryClient.invalidateQueries({ queryKey: ['chat-messages', convId] });
@@ -1305,8 +1321,8 @@ export function AskEchoVaultPage() {
         </div>
       ) : (
         <>
-          <div className="flex flex-col lg:col-span-6">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE9E3] px-6 py-3">
+          <div className="flex min-w-0 flex-col lg:col-span-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EAE9E3] px-4 py-3 sm:px-6">
               <div>
                 <h2 className="text-[15px] font-semibold text-[#252923]">Ask EchoVault</h2>
                 <p className="text-[11px] text-[#8C9088]">
@@ -1358,7 +1374,7 @@ export function AskEchoVaultPage() {
               ) : null}
             </div>
 
-            <div className="flex-1 space-y-6 overflow-y-auto px-6 py-6 max-h-[540px]">
+            <div className="flex-1 space-y-6 overflow-y-auto px-4 py-5 sm:px-6 sm:py-6 max-h-[540px]">
               {messagesQuery.isLoading && selectedConversationId ? (
                 <div className="flex items-center justify-center gap-2 py-16 text-xs text-[#8C9088]">
                   <Loader2 className="h-4 w-4 animate-spin text-[#879B83]" />
@@ -1423,47 +1439,65 @@ export function AskEchoVaultPage() {
                       </div>
 
                       {retrievedDocsByMsgId[msg.id] && (
-                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#D4DDD1] bg-[#FAF9F6] px-4 py-3">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <FileTypeIcon
-                              type={normalizeFileType(
-                                retrievedDocsByMsgId[msg.id].memory.file_type,
-                              )}
-                              size="sm"
-                            />
-                            <div className="min-w-0">
-                              <p className="truncate text-[13px] font-medium text-[#252923]">
-                                {retrievedDocsByMsgId[msg.id].memory.file_name ??
-                                  retrievedDocsByMsgId[msg.id].memory.title}
-                              </p>
-                              <p className="font-mono-tech text-[11px] uppercase text-[#647660]">
-                                {retrievedDocsByMsgId[msg.id].memory.file_type ?? 'document'} ·
-                                Private file
-                              </p>
+                        <div className="space-y-2.5 rounded-lg border border-[#D4DDD1] bg-[#FAF9F6] px-4 py-3">
+                          {isImageMemory(retrievedDocsByMsgId[msg.id].memory) && (
+                            <div className="overflow-hidden rounded-md border border-[#EAE9E3] bg-white">
+                              <img
+                                src={retrievedDocsByMsgId[msg.id].signedUrl}
+                                alt={
+                                  retrievedDocsByMsgId[msg.id].memory.file_name ??
+                                  retrievedDocsByMsgId[msg.id].memory.title
+                                }
+                                className="max-h-64 w-full object-contain"
+                              />
                             </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-2">
-                            <Link
-                              to={`/vault?memory=${encodeURIComponent(
-                                retrievedDocsByMsgId[msg.id].memory.id,
-                              )}`}
-                              className="inline-flex items-center gap-1 rounded-md border border-[#EAE9E3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#252923] transition hover:border-[#879B83] hover:bg-[#EEF1EC]"
-                            >
-                              Preview
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                void handleDownloadRetrievedDoc(
-                                  retrievedDocsByMsgId[msg.id].memory,
-                                )
-                              }
-                              className="inline-flex items-center gap-1 rounded-md bg-[#879B83] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#768A72] cursor-pointer"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              Download
-                            </button>
+                          )}
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <FileTypeIcon
+                                type={normalizeFileType(
+                                  isImageMemory(retrievedDocsByMsgId[msg.id].memory)
+                                    ? 'image'
+                                    : retrievedDocsByMsgId[msg.id].memory.file_type,
+                                )}
+                                size="sm"
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate text-[13px] font-medium text-[#252923]">
+                                  {retrievedDocsByMsgId[msg.id].memory.file_name ??
+                                    retrievedDocsByMsgId[msg.id].memory.title}
+                                </p>
+                                <p className="font-mono-tech text-[11px] uppercase text-[#647660]">
+                                  {isImageMemory(retrievedDocsByMsgId[msg.id].memory)
+                                    ? 'image'
+                                    : retrievedDocsByMsgId[msg.id].memory.file_type ?? 'document'}{' '}
+                                  · Private file
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              <Link
+                                to={`/vault?memory=${encodeURIComponent(
+                                  retrievedDocsByMsgId[msg.id].memory.id,
+                                )}`}
+                                className="inline-flex items-center gap-1 rounded-md border border-[#EAE9E3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#252923] transition hover:border-[#879B83] hover:bg-[#EEF1EC]"
+                              >
+                                Open
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void handleDownloadRetrievedDoc(
+                                    retrievedDocsByMsgId[msg.id].memory,
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 rounded-md bg-[#879B83] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#768A72] cursor-pointer"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                Download
+                              </button>
+                            </div>
                           </div>
                         </div>
                       )}

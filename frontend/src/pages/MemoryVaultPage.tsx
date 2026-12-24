@@ -647,7 +647,7 @@ export function MemoryVaultPage() {
         </div>
       ) : (
         <div className="grid gap-6 xl:grid-cols-12">
-          <div className={cn(selectedMemory ? 'xl:col-span-7' : 'xl:col-span-12')}>
+          <div className={cn('min-w-0', selectedMemory ? 'xl:col-span-7' : 'xl:col-span-12')}>
             {filtered.length === 0 ? (
               memories.length === 0 ? (
                 <EmptyState

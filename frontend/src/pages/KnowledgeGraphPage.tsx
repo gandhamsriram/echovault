@@ -601,7 +601,7 @@ function KnowledgeGraphCanvas() {
         <div className="grid gap-5 xl:grid-cols-12">
           <div
             className={cn(
-              'h-[580px] overflow-hidden rounded-lg border border-[#EAE9E3] bg-[#FAF9F6]',
+              'min-w-0 h-[400px] sm:h-[500px] xl:h-[580px] overflow-hidden rounded-lg border border-[#EAE9E3] bg-[#FAF9F6]',
               selectedEntity ? 'xl:col-span-8' : 'xl:col-span-12',
             )}
           >

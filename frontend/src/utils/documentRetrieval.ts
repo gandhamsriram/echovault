@@ -6,6 +6,19 @@ const RETRIEVAL_VERB_PATTERN =
 const QUESTION_PREFIX_PATTERN =
   /^(?:what|which|who|when|where|why|how|summarize|explain|list|tell\s+me|describe)\b/i;
 
+const IMAGE_HINT_WORDS = new Set([
+  'photo',
+  'photos',
+  'picture',
+  'pictures',
+  'pic',
+  'pics',
+  'image',
+  'images',
+  'screenshot',
+  'screenshots',
+]);
+
 const STOP_WORDS = new Set([
   'me',
   'my',
@@ -25,11 +38,32 @@ const STOP_WORDS = new Set([
   'please',
   'actual',
   'original',
+  'uploaded',
+  'saved',
+  'stored',
+  'personal',
+  'all',
+  'any',
+  'available',
+  'containing',
+  'showing',
+  'with',
+  'about',
+  'related',
+  'to',
+  ...IMAGE_HINT_WORDS,
 ]);
+
+export function isImageMemory(memory: MemoryRow): boolean {
+  if (memory.file_type === 'image') return true;
+  const name = (memory.file_name ?? '').toLowerCase();
+  return /\.(png|jpe?g|webp)$/i.test(name);
+}
 
 export interface DocumentRetrievalIntent {
   isRetrieval: boolean;
   query: string;
+  fileTypeHint: 'image' | null;
 }
 
 /**
@@ -39,33 +73,43 @@ export interface DocumentRetrievalIntent {
 export function detectDocumentRetrievalRequest(input: string): DocumentRetrievalIntent {
   const trimmed = input.trim();
   if (!trimmed || QUESTION_PREFIX_PATTERN.test(trimmed)) {
-    return { isRetrieval: false, query: '' };
+    return { isRetrieval: false, query: '', fileTypeHint: null };
   }
 
   const match = RETRIEVAL_VERB_PATTERN.exec(trimmed);
   if (!match) {
-    return { isRetrieval: false, query: '' };
+    return { isRetrieval: false, query: '', fileTypeHint: null };
   }
 
   const rawTarget = match[1].trim();
-  // Exclude generic "switch/change document" or "all documents" phrasing
-  if (/^(?:another|different|other|all)\s+(?:doc|docs|document|documents|file|files)$/i.test(rawTarget)) {
-    return { isRetrieval: false, query: '' };
+  // Exclude generic "switch/change document" or "all documents" phrasing (unless asking for images/photos)
+  if (
+    /^(?:another|different|other|all)\s+(?:doc|docs|document|documents|file|files)$/i.test(
+      rawTarget,
+    )
+  ) {
+    return { isRetrieval: false, query: '', fileTypeHint: null };
   }
 
-  const tokens = rawTarget
+  const rawTokens = rawTarget
     .toLowerCase()
     .replace(/[^a-z0-9.\-_ ]+/g, ' ')
     .split(/\s+/)
-    .filter((t) => t && !STOP_WORDS.has(t));
+    .filter(Boolean);
 
-  if (tokens.length === 0) {
-    return { isRetrieval: false, query: '' };
+  const hasImageHint = rawTokens.some((t) => IMAGE_HINT_WORDS.has(t));
+  const tokens = rawTokens.filter((t) => !STOP_WORDS.has(t));
+
+  // If the user asked for "my photos" / "my personal pictures" / "my uploaded images",
+  // trigger image retrieval even when no extra subject keyword remains.
+  if (tokens.length === 0 && !hasImageHint) {
+    return { isRetrieval: false, query: '', fileTypeHint: null };
   }
 
   return {
     isRetrieval: true,
     query: tokens.join(' '),
+    fileTypeHint: hasImageHint ? 'image' : null,
   };
 }
 
@@ -118,15 +162,24 @@ export function rankMatchingMemories(
   query: string,
   memories: MemoryRow[],
   semanticResults: SemanticSearchResult[] = [],
+  fileTypeHint: 'image' | null = null,
 ): MemoryRow[] {
+  const basePool = memories.filter(
+    (m) => Boolean(m.storage_path) && (fileTypeHint !== 'image' || isImageMemory(m)),
+  );
+
+  // Generic image request (e.g., "Show my photos", "Give me my personal pictures")
+  if (fileTypeHint === 'image' && !query.trim()) {
+    return basePool;
+  }
+
   const semanticBoost = new Map<string, number>();
   for (const r of semanticResults) {
     const prev = semanticBoost.get(r.memory_id) ?? 0;
     if (r.similarity > prev) semanticBoost.set(r.memory_id, r.similarity);
   }
 
-  return memories
-    .filter((m) => Boolean(m.storage_path))
+  return basePool
     .map((m) => ({
       memory: m,
       score: scoreMemoryForRetrieval(m, query, semanticBoost),
