@@ -1,0 +1,23 @@
+{
+  "name": "echovault",
+  "version": "0.1.0",
+  "private": true,
+  "description": "EchoVault – AI-Powered Knowledge Evolution & Intelligence Platform",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=frontend run dev",
+    "dev:api": "npm --workspace=backend run dev",
+    "build:web": "npm --workspace=frontend run build",
+    "build:api": "npm --workspace=backend run build",
+    "build": "npm run build:web && npm run build:api",
+    "typecheck:web": "npm --workspace=frontend run typecheck",
+    "typecheck:api": "npm --workspace=backend run typecheck",
+    "typecheck": "npm run typecheck:web && npm run typecheck:api"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

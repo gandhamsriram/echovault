@@ -1,0 +1,1 @@
+"""EchoVault AI Service package."""
