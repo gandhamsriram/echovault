@@ -45,6 +45,10 @@ const STOP_WORDS = new Set([
   'all',
   'any',
   'available',
+  'specifically',
+  'specifally',
+  'only',
+  'just',
   'containing',
   'showing',
   'with',
@@ -77,11 +81,22 @@ export function detectDocumentRetrievalRequest(input: string): DocumentRetrieval
   }
 
   const match = RETRIEVAL_VERB_PATTERN.exec(trimmed);
-  if (!match) {
-    return { isRetrieval: false, query: '', fileTypeHint: null };
-  }
+  let rawTarget = match ? match[1].trim() : '';
 
-  const rawTarget = match[1].trim();
+  // Also support short noun-phrase image requests without a leading verb
+  // (e.g., "cricketer pics", "specifically cricketer pics", "only beach photos")
+  if (!match) {
+    const quickTokens = trimmed
+      .toLowerCase()
+      .replace(/[^a-z0-9.\-_ ]+/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    const hasImgWord = quickTokens.some((t) => IMAGE_HINT_WORDS.has(t));
+    if (!hasImgWord || trimmed.endsWith('?') || quickTokens.length > 6) {
+      return { isRetrieval: false, query: '', fileTypeHint: null };
+    }
+    rawTarget = trimmed;
+  }
   // Exclude generic "switch/change document" or "all documents" phrasing (unless asking for images/photos)
   if (
     /^(?:another|different|other|all)\s+(?:doc|docs|document|documents|file|files)$/i.test(
