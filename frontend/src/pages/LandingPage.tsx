@@ -2,60 +2,67 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Background, ReactFlow } from '@xyflow/react';
 import { motion } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, Check, GitCompare, MessageSquareText, GitBranch } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  FolderOpen,
+  GitBranch,
+  MessageSquareText,
+} from 'lucide-react';
 import { Button } from '../components/common/Button';
 import { Logo } from '../components/common/Logo';
 import { EntityNode } from '../components/graph/EntityNode';
 import { initialGraphEdges, initialGraphNodes } from '../data/mockData';
 import { cn } from '../utils/helpers';
 
-type HeroTab = 'diff' | 'query' | 'impact';
+type HeroTab = 'vault' | 'query' | 'graph';
 
 const pillars = [
   {
     index: '01',
-    title: 'Versioned history',
-    body: 'Notes and documents keep their earlier versions alongside timestamps and source files, so you can see when a decision changed.',
+    title: 'Personal Memory Vault',
+    body: 'Upload and preview PDFs, Word documents, presentations, spreadsheets, and images inside your private, user-scoped storage.',
   },
   {
     index: '02',
-    title: 'Connected topics',
-    body: 'When a technical note mentions Docker, AWS, or Node.js, EchoVault links it to other documents covering those same topics.',
+    title: 'AI document understanding',
+    body: 'Automatically extract text, slide and page references, and image OCR, then split and embed content for fast retrieval.',
   },
   {
     index: '03',
-    title: 'Conflict checks',
-    body: 'If a newer file disagrees with an older note, both statements are shown side by side for review.',
+    title: 'Semantic search & RAG chat',
+    body: 'Ask questions across all your files or focus on a single document to get answers grounded in your own uploads with inline citations.',
   },
   {
     index: '04',
-    title: 'Source-linked answers',
-    body: 'Questions return concise summaries tied directly to the saved passages they came from.',
+    title: 'Interactive Knowledge Graph',
+    body: 'Explore entities and relationships extracted from your documents globally or filtered to an individual file.',
   },
 ];
 
 export function LandingPage() {
-  const [heroTab, setHeroTab] = useState<HeroTab>('diff');
+  const [heroTab, setHeroTab] = useState<HeroTab>('vault');
   const nodeTypes = useMemo(() => ({ entity: EntityNode }), []);
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#111827]">
+    <div className="min-h-screen bg-[#FAF9F6] text-[#252923]">
       {/* Minimal Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E4E7EC] bg-[#FAFAFA]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#EAE9E3] bg-[#FAF9F6]/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-5 sm:px-8">
           <Link to="/" className="flex items-center">
             <Logo />
           </Link>
 
-          <nav className="hidden items-center gap-7 text-[13px] font-medium text-[#5B6472] md:flex">
-            <a href="#difference" className="transition hover:text-[#111827]">
-              Why EchoVault
+          <nav className="hidden items-center gap-7 text-[13px] font-medium text-[#666B63] md:flex">
+            <a href="#features" className="transition hover:text-[#252923]">
+              Features
             </a>
-            <a href="#evolution" className="transition hover:text-[#111827]">
-              Evolution
-            </a>
-            <a href="#graph" className="transition hover:text-[#111827]">
+            <a href="#graph" className="transition hover:text-[#252923]">
               Knowledge Graph
+            </a>
+            <a href="#security" className="transition hover:text-[#252923]">
+              Security
             </a>
           </nav>
 
@@ -76,7 +83,7 @@ export function LandingPage() {
       </header>
 
       {/* Asymmetrical Editorial Hero */}
-      <section className="border-b border-[#E4E7EC] bg-white">
+      <section className="border-b border-[#EAE9E3] bg-white">
         <div className="mx-auto max-w-6xl px-5 pb-20 pt-16 sm:px-8 lg:pt-24">
           <div className="grid items-start gap-12 lg:grid-cols-12 lg:gap-10">
             <motion.div
@@ -85,18 +92,18 @@ export function LandingPage() {
               transition={{ duration: 0.4 }}
               className="lg:col-span-6"
             >
-              <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#4F46E5]">
-                Personal documentation workspace
+              <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#647660]">
+                Personal knowledge workspace
               </p>
 
-              <h1 className="font-editorial mt-4 text-[44px] font-normal leading-[1.05] tracking-[-0.02em] text-[#111827] sm:text-[56px]">
-                Keep track of your notes, links, and what changed.
+              <h1 className="font-editorial mt-4 text-[44px] font-normal leading-[1.05] tracking-[-0.02em] text-[#252923] sm:text-[54px]">
+                Store, search, and understand your documents in one place.
               </h1>
 
-              <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-[#5B6472]">
-                EchoVault organizes PDFs, notes, images, and bookmarks in one place. It links
-                related topics, records when facts change, and flags older documents that may
-                need updating.
+              <p className="mt-5 max-w-lg text-[15px] leading-relaxed text-[#666B63]">
+                EchoVault organizes your PDFs, Office files, spreadsheets, notes, and images. Search
+                semantically across your vault, ask questions with source citations, and explore
+                connected topics in an interactive graph.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -106,25 +113,31 @@ export function LandingPage() {
                     <ArrowRight className="h-4 w-4" />
                   </Button>
                 </Link>
-                <a href="#difference">
+                <a href="#features">
                   <Button variant="secondary" size="lg">
-                    How it works
+                    Explore features
                   </Button>
                 </a>
               </div>
 
-              <div className="mt-10 grid max-w-md grid-cols-3 border-t border-[#E4E7EC] pt-5">
+              <div className="mt-10 grid max-w-md grid-cols-3 border-t border-[#EAE9E3] pt-5">
                 <div>
-                  <p className="font-mono-tech text-lg font-medium text-[#111827] tabular-nums">v18→22</p>
-                  <p className="mt-0.5 text-[11px] text-[#8B95A5]">Version diffs</p>
+                  <p className="font-mono-tech text-lg font-medium text-[#252923] tabular-nums">
+                    20+ types
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#8C9088]">Docs, slides, sheets, OCR</p>
                 </div>
                 <div>
-                  <p className="font-mono-tech text-lg font-medium text-[#111827] tabular-nums">100%</p>
-                  <p className="mt-0.5 text-[11px] text-[#8B95A5]">With source links</p>
+                  <p className="font-mono-tech text-lg font-medium text-[#252923] tabular-nums">
+                    768-dim
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#8C9088]">Vector semantic search</p>
                 </div>
                 <div>
-                  <p className="font-mono-tech text-lg font-medium text-[#111827] tabular-nums">4 types</p>
-                  <p className="mt-0.5 text-[11px] text-[#8B95A5]">PDF, note, image, link</p>
+                  <p className="font-mono-tech text-lg font-medium text-[#252923] tabular-nums">
+                    100%
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#8C9088]">Source-cited answers</p>
                 </div>
               </div>
             </motion.div>
@@ -136,15 +149,15 @@ export function LandingPage() {
               transition={{ duration: 0.45, delay: 0.1 }}
               className="lg:col-span-6"
             >
-              <div className="overflow-hidden rounded-lg border border-[#D0D5DD] bg-white shadow-[0_12px_40px_rgba(17,24,39,0.06)]">
+              <div className="overflow-hidden rounded-lg border border-[#EAE9E3] bg-white shadow-[0_12px_40px_rgba(37,41,35,0.06)]">
                 {/* Artifact Tab Bar */}
-                <div className="flex items-center justify-between border-b border-[#E4E7EC] bg-[#F4F5F7] px-2 pt-2">
+                <div className="flex items-center justify-between border-b border-[#EAE9E3] bg-[#F3F2EE] px-2 pt-2">
                   <div className="flex items-center gap-1">
                     {(
                       [
-                        { id: 'diff', label: 'Change Diff', icon: GitCompare },
-                        { id: 'query', label: 'Research Answer', icon: MessageSquareText },
-                        { id: 'impact', label: 'Blast Radius', icon: GitBranch },
+                        { id: 'vault', label: 'Memory Vault', icon: FolderOpen },
+                        { id: 'query', label: 'Ask EchoVault', icon: MessageSquareText },
+                        { id: 'graph', label: 'Knowledge Graph', icon: GitBranch },
                       ] as const
                     ).map((t) => {
                       const Icon = t.icon;
@@ -156,8 +169,8 @@ export function LandingPage() {
                           className={cn(
                             'inline-flex items-center gap-1.5 rounded-t-md border-x border-t px-3 py-1.5 text-xs font-medium transition cursor-pointer',
                             heroTab === t.id
-                              ? 'border-[#E4E7EC] bg-white text-[#111827] -mb-[1px]'
-                              : 'border-transparent text-[#5B6472] hover:text-[#111827]',
+                              ? 'border-[#EAE9E3] bg-white text-[#252923] -mb-[1px]'
+                              : 'border-transparent text-[#666B63] hover:text-[#252923]',
                           )}
                         >
                           <Icon className="h-3.5 w-3.5" />
@@ -166,45 +179,63 @@ export function LandingPage() {
                       );
                     })}
                   </div>
-                  <span className="hidden font-mono-tech pb-1.5 pr-2 text-[10px] text-[#8B95A5] sm:inline">
-                    MEM-07
+                  <span className="hidden font-mono-tech pb-1.5 pr-2 text-[10px] text-[#8C9088] sm:inline">
+                    WORKSPACE
                   </span>
                 </div>
 
                 {/* Tab Content */}
-                <div className="p-5 min-h-[300px] flex flex-col justify-between">
-                  {heroTab === 'diff' && (
+                <div className="flex min-h-[300px] flex-col justify-between p-5">
+                  {heroTab === 'vault' && (
                     <div className="space-y-4">
                       <div className="flex items-center justify-between gap-2">
                         <div>
-                          <p className="font-mono-tech text-[11px] text-[#4F46E5]">
-                            EVOLUTION · DEC 22, 2026
+                          <p className="font-mono-tech text-[11px] text-[#647660]">
+                            PRIVATE STORAGE · INDEXED
                           </p>
-                          <h3 className="mt-1 text-sm font-semibold text-[#111827]">
-                            Node.js runtime standard upgraded
+                          <h3 className="mt-1 text-sm font-semibold text-[#252923]">
+                            Organize documents and preview them inline
                           </h3>
                         </div>
-                        <span className="font-mono-tech rounded border border-[#16A34A]/20 bg-[#F0FDF4] px-2 py-0.5 text-[10px] font-medium text-[#15803D]">
-                          98% conf
+                        <span className="font-mono-tech rounded border border-[#879B83]/30 bg-[#EEF3ED] px-2 py-0.5 text-[10px] font-medium text-[#3F593D]">
+                          RLS Protected
                         </span>
                       </div>
 
-                      <div className="overflow-hidden rounded-md border border-[#E4E7EC] font-mono-tech text-[12px]">
-                        <div className="flex gap-3 border-b border-[#E4E7EC] bg-[#FEF2F2]/75 px-3.5 py-2.5 text-[#991B1B]">
-                          <span className="select-none font-bold">−</span>
-                          <span>Project uses Node.js 18 LTS and node:18-alpine base images.</span>
+                      <div className="divide-y divide-[#EAE9E3] rounded-md border border-[#EAE9E3] bg-[#FAF9F6] text-xs">
+                        <div className="flex items-center justify-between px-3.5 py-2.5">
+                          <span className="font-medium text-[#252923]">
+                            System Architecture Notes.pdf
+                          </span>
+                          <span className="font-mono-tech text-[11px] text-[#647660]">
+                            18 chunks · indexed
+                          </span>
                         </div>
-                        <div className="flex gap-3 bg-[#F0FDF4]/80 px-3.5 py-2.5 text-[#166534]">
-                          <span className="select-none font-bold">+</span>
-                          <span>Standardize all API services on Node.js 22 LTS and node:22-alpine.</span>
+                        <div className="flex items-center justify-between px-3.5 py-2.5">
+                          <span className="font-medium text-[#252923]">
+                            Internship Project Presentation.pptx
+                          </span>
+                          <span className="font-mono-tech text-[11px] text-[#647660]">
+                            14 slides · indexed
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between px-3.5 py-2.5">
+                          <span className="font-medium text-[#252923]">
+                            Q4 Research Metrics.xlsx
+                          </span>
+                          <span className="font-mono-tech text-[11px] text-[#647660]">
+                            3 sheets · indexed
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-between text-xs text-[#5B6472] pt-2 border-t border-[#E4E7EC]">
-                        <span className="font-mono-tech text-[11px]">nodejs-22-upgrade-rfc.md</span>
+                      <div className="flex items-center justify-between border-t border-[#EAE9E3] pt-2 text-xs text-[#666B63]">
+                        <span className="font-mono-tech text-[11px]">
+                          PDF, DOCX, PPTX, XLSX, CSV, TXT, MD & Images
+                        </span>
                         <Link
                           to="/vault"
-                          className="inline-flex items-center gap-1 font-medium text-[#4F46E5] hover:underline"
+                          className="inline-flex items-center gap-1 font-medium text-[#647660] hover:underline"
                         >
                           Open Memory Vault
                           <ArrowUpRight className="h-3.5 w-3.5" />
@@ -216,59 +247,71 @@ export function LandingPage() {
                   {heroTab === 'query' && (
                     <div className="space-y-4">
                       <div>
-                        <p className="font-mono-tech text-[11px] text-[#8B95A5]">QUESTION</p>
-                        <p className="mt-1 text-sm font-medium text-[#111827]">
-                          Which cloud deployment practices changed recently?
+                        <p className="font-mono-tech text-[11px] text-[#8C9088]">QUESTION</p>
+                        <p className="mt-1 text-sm font-medium text-[#252923]">
+                          What backend technologies are used in the project presentation?
                         </p>
                       </div>
-                      <div className="border-l-2 border-[#4F46E5] pl-4 text-[13px] leading-relaxed text-[#374151]">
-                        Legacy EC2 bastion hosts were retired in favor of{' '}
-                        <span className="font-medium text-[#111827]">AWS SSM Session Manager</span>
-                        <sup className="ml-0.5 font-mono-tech text-[10px] font-semibold text-[#4F46E5]">[1]</sup>,
-                        while containerized Node.js APIs now standardize on{' '}
-                        <span className="font-medium text-[#111827]">node:22-alpine</span>
-                        <sup className="ml-0.5 font-mono-tech text-[10px] font-semibold text-[#4F46E5]">[2]</sup>.
+                      <div className="border-l-2 border-[#879B83] pl-4 text-[13px] leading-relaxed text-[#464A43]">
+                        The project uses{' '}
+                        <span className="font-medium text-[#252923]">Python</span> for core logic
+                        and <span className="font-medium text-[#252923]">Gemini API</span> for
+                        response generation
+                        <sup className="ml-0.5 font-mono-tech text-[10px] font-semibold text-[#647660]">
+                          [1]
+                        </sup>
+                        , paired with{' '}
+                        <span className="font-medium text-[#252923]">Firebase</span> for
+                        authentication and data storage
+                        <sup className="ml-0.5 font-mono-tech text-[10px] font-semibold text-[#647660]">
+                          [2]
+                        </sup>
+                        .
                       </div>
-                      <div className="space-y-2 border-t border-[#E4E7EC] pt-3">
-                        <p className="font-mono-tech text-[11px] text-[#5B6472]">
-                          <span className="text-[#4F46E5] font-semibold">[1]</span> cloud-architecture-v2.pdf · p.14
+                      <div className="space-y-2 border-t border-[#EAE9E3] pt-3">
+                        <p className="font-mono-tech text-[11px] text-[#666B63]">
+                          <span className="font-semibold text-[#647660]">[1]</span> Internship Project
+                          Presentation.pptx · Slide 13
                         </p>
-                        <p className="font-mono-tech text-[11px] text-[#5B6472]">
-                          <span className="text-[#4F46E5] font-semibold">[2]</span> nodejs-22-upgrade-rfc.md · Decision
+                        <p className="font-mono-tech text-[11px] text-[#666B63]">
+                          <span className="font-semibold text-[#647660]">[2]</span> Internship Project
+                          Presentation.pptx · Slide 14
                         </p>
                       </div>
                     </div>
                   )}
 
-                  {heroTab === 'impact' && (
+                  {heroTab === 'graph' && (
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <p className="text-sm font-semibold text-[#111827]">2 memories affected</p>
-                        <span className="font-mono-tech rounded border border-[#DC2626]/20 bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-medium text-[#B91C1C]">
-                          HIGH
+                        <p className="text-sm font-semibold text-[#252923]">
+                          All Documents & Single Document views
+                        </p>
+                        <span className="font-mono-tech rounded border border-[#879B83]/30 bg-[#EEF3ED] px-2 py-0.5 text-[10px] font-medium text-[#3F593D]">
+                          INTERACTIVE
                         </span>
                       </div>
-                      <div className="divide-y divide-[#E4E7EC] border-y border-[#E4E7EC]">
+                      <div className="divide-y divide-[#EAE9E3] border-y border-[#EAE9E3]">
                         <div className="py-3">
-                          <p className="text-xs font-medium text-[#111827]">
-                            Docker Production Deployment Guide
+                          <p className="text-xs font-medium text-[#252923]">
+                            Entity & relationship extraction
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#5B6472]">
-                            Dockerfile snippet still pins legacy node:18-alpine.
+                          <p className="mt-0.5 text-[11px] text-[#666B63]">
+                            Inspect people, technologies, projects, and how they connect across files.
                           </p>
                         </div>
                         <div className="py-3">
-                          <p className="text-xs font-medium text-[#111827]">
-                            System Design: Event-Driven Ingestion
+                          <p className="text-xs font-medium text-[#252923]">
+                            Direct source navigation
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[#5B6472]">
-                            Worker annotations reference Node.js 18 compatibility.
+                          <p className="mt-0.5 text-[11px] text-[#666B63]">
+                            Click any entity to view its linked documents and jump straight to the page or slide.
                           </p>
                         </div>
                       </div>
                       <Link
                         to="/graph"
-                        className="inline-flex items-center gap-1 text-xs font-medium text-[#4F46E5] hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-medium text-[#647660] hover:underline"
                       >
                         Explore Knowledge Graph
                         <ArrowRight className="h-3.5 w-3.5" />
@@ -282,47 +325,47 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* Architectural Hairline Grid: What Makes EchoVault Different */}
-      <section id="difference" className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+      {/* Architectural Hairline Grid: Core Features */}
+      <section id="features" className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
         <div className="max-w-xl">
-          <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#4F46E5]">
-            How it works
+          <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#647660]">
+            Core capabilities
           </p>
-          <h2 className="font-editorial mt-3 text-3xl font-normal tracking-[-0.02em] text-[#111827] sm:text-4xl">
-            Built for notes that change over time.
+          <h2 className="font-editorial mt-3 text-3xl font-normal tracking-[-0.02em] text-[#252923] sm:text-4xl">
+            Everything needed to organize and query personal knowledge.
           </h2>
         </div>
 
-        <div className="mt-12 grid border-t border-[#E4E7EC] md:grid-cols-2">
+        <div className="mt-12 grid border-t border-[#EAE9E3] md:grid-cols-2">
           {pillars.map((pillar, idx) => (
             <div
               key={pillar.index}
               className={cn(
-                'border-b border-[#E4E7EC] py-8',
+                'border-b border-[#EAE9E3] py-8',
                 idx % 2 === 0 ? 'md:border-r md:pr-10' : 'md:pl-10',
               )}
             >
-              <span className="font-mono-tech text-xs font-medium text-[#8B95A5]">
+              <span className="font-mono-tech text-xs font-medium text-[#8C9088]">
                 {pillar.index}
               </span>
-              <h3 className="mt-3 text-base font-semibold tracking-[-0.01em] text-[#111827]">
+              <h3 className="mt-3 text-base font-semibold tracking-[-0.01em] text-[#252923]">
                 {pillar.title}
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-[#5B6472]">{pillar.body}</p>
+              <p className="mt-2 text-sm leading-relaxed text-[#666B63]">{pillar.body}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* Interactive Knowledge Graph Frame */}
-      <section id="graph" className="border-y border-[#E4E7EC] bg-white py-20">
+      <section id="graph" className="border-y border-[#EAE9E3] bg-white py-20">
         <div className="mx-auto max-w-6xl px-5 sm:px-8">
           <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-              <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#4F46E5]">
+              <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#647660]">
                 Connected topics
               </p>
-              <h2 className="font-editorial mt-2 text-3xl font-normal tracking-[-0.02em] text-[#111827]">
+              <h2 className="font-editorial mt-2 text-3xl font-normal tracking-[-0.02em] text-[#252923]">
                 Explore relationships between files.
               </h2>
             </div>
@@ -334,7 +377,7 @@ export function LandingPage() {
             </Link>
           </div>
 
-          <div className="mt-8 h-[420px] overflow-hidden rounded-lg border border-[#E4E7EC] bg-[#FAFAFA]">
+          <div className="mt-8 h-[420px] overflow-hidden rounded-lg border border-[#EAE9E3] bg-[#FAF9F6]">
             <ReactFlow
               defaultNodes={initialGraphNodes}
               defaultEdges={initialGraphEdges}
@@ -343,30 +386,30 @@ export function LandingPage() {
               fitViewOptions={{ padding: 0.22 }}
               proOptions={{ hideAttribution: true }}
             >
-              <Background color="#D0D5DD" gap={20} size={1} />
+              <Background color="#D7D5CC" gap={20} size={1} />
             </ReactFlow>
           </div>
         </div>
       </section>
 
-      {/* Evolution Strip */}
-      <section id="evolution" className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+      {/* Security & Get Started Strip */}
+      <section id="security" className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
         <div className="flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
           <div className="max-w-lg">
-            <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#4F46E5]">
-              Change review
+            <p className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.1em] text-[#647660]">
+              Private by design
             </p>
-            <h2 className="font-editorial mt-2 text-3xl font-normal tracking-[-0.02em] text-[#111827]">
-              Find older notes that conflict with newer ones.
+            <h2 className="font-editorial mt-2 text-3xl font-normal tracking-[-0.02em] text-[#252923]">
+              Your documents stay isolated to your account.
             </h2>
-            <ul className="mt-5 space-y-2.5 text-sm text-[#374151]">
+            <ul className="mt-5 space-y-2.5 text-sm text-[#464A43]">
               {[
-                'Information history across PDFs, notes, and bookmarks',
-                'Severity labels and direct dependency links',
-                'Approve or dismiss review items in one click',
+                'Private file storage and user-scoped Row Level Security',
+                'Semantic search and RAG answers grounded in your uploads',
+                'Interactive Knowledge Graph across all files or a single document',
               ].map((line) => (
                 <li key={line} className="flex items-center gap-2.5">
-                  <Check className="h-4 w-4 text-[#15803D] shrink-0" />
+                  <Check className="h-4 w-4 shrink-0 text-[#3F593D]" />
                   <span>{line}</span>
                 </li>
               ))}
@@ -382,7 +425,7 @@ export function LandingPage() {
             </Link>
             <Link to="/dashboard">
               <Button variant="secondary" size="lg">
-                Explore live demo
+                Open workspace
               </Button>
             </Link>
           </div>
@@ -390,20 +433,18 @@ export function LandingPage() {
       </section>
 
       {/* Minimal Footer */}
-      <footer className="border-t border-[#E4E7EC] bg-white">
+      <footer className="border-t border-[#EAE9E3] bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-7 sm:flex-row sm:px-8">
           <Logo />
-          <p className="text-xs text-[#8B95A5]">
-            © {new Date().getFullYear()} EchoVault
-          </p>
-          <div className="flex items-center gap-5 text-xs text-[#5B6472]">
-            <Link to="/dashboard" className="hover:text-[#111827]">
+          <p className="text-xs text-[#8C9088]">© {new Date().getFullYear()} EchoVault</p>
+          <div className="flex items-center gap-5 text-xs text-[#666B63]">
+            <Link to="/dashboard" className="hover:text-[#252923]">
               Dashboard
             </Link>
-            <Link to="/login" className="hover:text-[#111827]">
+            <Link to="/login" className="hover:text-[#252923]">
               Sign in
             </Link>
-            <Link to="/register" className="hover:text-[#111827]">
+            <Link to="/register" className="hover:text-[#252923]">
               Register
             </Link>
           </div>

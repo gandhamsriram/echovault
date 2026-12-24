@@ -242,19 +242,19 @@ export function SettingsPage() {
                   {[
                     {
                       label: 'Weekly summary email',
-                      desc: 'List of newly added files and recorded changes.',
+                      desc: 'Summary of newly uploaded and indexed files.',
                       checked: emailDigest,
                       set: setEmailDigest,
                     },
                     {
-                      label: 'Outdated note alerts',
-                      desc: 'Notify when new uploads supersede older notes.',
+                      label: 'Document indexing alerts',
+                      desc: 'Notify when uploaded files finish text extraction and embedding.',
                       checked: impactAlerts,
                       set: setImpactAlerts,
                     },
                     {
-                      label: 'Conflict alerts',
-                      desc: 'Flag conflicting statements across saved documents.',
+                      label: 'Knowledge Graph updates',
+                      desc: 'Notify when new entities and relationships are added to your graph.',
                       checked: contradictionAlerts,
                       set: setContradictionAlerts,
                     },
