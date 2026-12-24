@@ -849,20 +849,28 @@ export function AskEchoVaultPage() {
           [],
           retrievalIntent.fileTypeHint,
         );
-        if (matches.length === 0 && retrievalIntent.query) {
+        // For topic/object queries (or when filename didn't match), also run semantic search
+        // over stored image descriptions, objects, topics, and OCR text.
+        if (
+          retrievalIntent.query &&
+          (matches.length === 0 || retrievalIntent.fileTypeHint === 'image')
+        ) {
           try {
             const sem = await semanticSearch({
               query: retrievalIntent.query,
-              top_k: 5,
-              similarity_threshold: retrievalIntent.fileTypeHint === 'image' ? 0.42 : 0.32,
+              top_k: 8,
+              similarity_threshold: retrievalIntent.fileTypeHint === 'image' ? 0.36 : 0.32,
               file_type: retrievalIntent.fileTypeHint ?? (fileTypeFilter || null),
             });
-            matches = rankMatchingMemories(
+            const combined = rankMatchingMemories(
               retrievalIntent.query,
               allUserMemories,
               sem.results,
               retrievalIntent.fileTypeHint,
             );
+            if (combined.length > 0) {
+              matches = combined;
+            }
           } catch {
             // Fall back to metadata matches only if semantic search is unavailable
           }

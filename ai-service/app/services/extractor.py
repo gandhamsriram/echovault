@@ -39,17 +39,22 @@ def _get_extension(file_name: str) -> str:
 
 IMAGE_UNDERSTANDING_PROMPT = """Analyze this image and return strictly valid JSON with these fields:
 {
+  "category": "personal_photo | travel | study_diagram | screenshot | document_scan | sports | animal | vehicle | object_scene | other",
   "ocr_text": "string or null",
   "visual_description": "string or null",
+  "objects_and_subjects": ["string"],
+  "topics": ["string"],
   "has_useful_content": true
 }
 
 STRICT RULES:
-1. If readable text is visible (documents, screenshots, signs, labels, slides), transcribe it accurately into "ocr_text" preserving headings and lists. Otherwise set "ocr_text" to null.
-2. Provide a concise, factual "visual_description" (1-3 sentences) of visible objects, scenes, settings, animals, or activities.
-3. PRIVACY GUARDRAIL: NEVER identify people by name, NEVER guess personal relationships (e.g. do not claim someone is a spouse, parent, or friend), and NEVER infer sensitive attributes (race, religion, politics, health, age). Describe people neutrally (e.g. "two people standing outdoors").
-4. If the image is blank, solid color, pure noise, or has no recognizable text or visual content, set "has_useful_content" to false and both text fields to null.
-5. Do not invent details that are not clearly visible."""
+1. If readable text is visible (documents, screenshots, diagrams, signs, labels, jerseys, slides), transcribe it accurately into "ocr_text" preserving headings and lists. Otherwise set "ocr_text" to null.
+2. Provide a detailed, factual "visual_description" (2-4 sentences) describing visible scenes, objects, colors, activities, charts/diagrams, and settings.
+3. Populate "objects_and_subjects" with concrete visible items (e.g., "dog", "red car", "cricket bat", "stadium", "Java class hierarchy diagram", "person").
+4. Populate "topics" with relevant search topics or categories (e.g., "cricket", "sports", "beach", "travel", "Java inheritance", "object-oriented programming", "personal photo").
+5. PRIVACY GUARDRAIL: NEVER identify private individuals by name, NEVER guess personal relationships (e.g., do not claim someone is a spouse, parent, or friend), and NEVER infer sensitive attributes (race, religion, politics, health, age). Describe people neutrally (e.g., "two people standing outdoors"). Do not claim a specific person's identity unless reliably established by visible text/context.
+6. If the image is blank, solid color, pure noise, or has no recognizable text or visual content, set "has_useful_content" to false and all text/list fields to null/empty.
+7. Do not invent details that are not clearly visible."""
 
 
 def _understand_image_bytes(data: bytes, mime_type: str, context_label: str) -> str:
@@ -95,16 +100,33 @@ def _understand_image_bytes(data: bytes, mime_type: str, context_label: str) -> 
         if not isinstance(parsed, dict):
             return raw_text
 
+        category = str(parsed.get("category") or "").strip()
         ocr_text = str(parsed.get("ocr_text") or "").strip()
         visual_desc = str(parsed.get("visual_description") or "").strip()
+        objects = [
+            str(x).strip()
+            for x in (parsed.get("objects_and_subjects") or [])
+            if isinstance(x, (str, int, float)) and str(x).strip()
+        ][:20]
+        topics = [
+            str(x).strip()
+            for x in (parsed.get("topics") or [])
+            if isinstance(x, (str, int, float)) and str(x).strip()
+        ][:15]
         has_content = parsed.get("has_useful_content", True)
 
-        if not has_content and not ocr_text and not visual_desc:
+        if not has_content and not ocr_text and not visual_desc and not objects and not topics:
             return "No readable text or recognizable visual details were detected in this image."
 
         parts: list[str] = []
+        if category:
+            parts.append(f"Category: {category}")
         if visual_desc:
             parts.append(f"Visual Description: {visual_desc}")
+        if objects:
+            parts.append(f"Visible Objects & Subjects: {', '.join(objects)}")
+        if topics:
+            parts.append(f"Topics: {', '.join(topics)}")
         if ocr_text:
             parts.append(f"Extracted Text (OCR):\n{ocr_text}")
 

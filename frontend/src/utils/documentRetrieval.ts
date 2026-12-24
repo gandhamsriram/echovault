@@ -113,6 +113,7 @@ export function detectDocumentRetrievalRequest(input: string): DocumentRetrieval
     .filter(Boolean);
 
   const hasImageHint = rawTokens.some((t) => IMAGE_HINT_WORDS.has(t));
+  const hasPersonalWord = rawTokens.includes('personal');
   const tokens = rawTokens.filter((t) => !STOP_WORDS.has(t));
 
   // If the user asked for "my photos" / "my personal pictures" / "my uploaded images",
@@ -123,7 +124,7 @@ export function detectDocumentRetrievalRequest(input: string): DocumentRetrieval
 
   return {
     isRetrieval: true,
-    query: tokens.join(' '),
+    query: tokens.length > 0 ? tokens.join(' ') : hasPersonalWord ? 'personal photo' : '',
     fileTypeHint: hasImageHint ? 'image' : null,
   };
 }
@@ -183,7 +184,7 @@ export function rankMatchingMemories(
     (m) => Boolean(m.storage_path) && (fileTypeHint !== 'image' || isImageMemory(m)),
   );
 
-  // Generic image request (e.g., "Show my photos", "Give me my personal pictures")
+  // Generic image request without a specific subject (e.g., "Show my photos", "Show my uploaded images")
   if (fileTypeHint === 'image' && !query.trim()) {
     return basePool;
   }
@@ -194,7 +195,7 @@ export function rankMatchingMemories(
     if (r.similarity > prev) semanticBoost.set(r.memory_id, r.similarity);
   }
 
-  return basePool
+  const ranked = basePool
     .map((m) => ({
       memory: m,
       score: scoreMemoryForRetrieval(m, query, semanticBoost),
@@ -202,4 +203,12 @@ export function rankMatchingMemories(
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .map((item) => item.memory);
+
+  // If user asked for "personal photos" and no image matched "personal" explicitly,
+  // fall back to all user images rather than returning an empty set.
+  if (ranked.length === 0 && fileTypeHint === 'image' && query.trim() === 'personal photo') {
+    return basePool;
+  }
+
+  return ranked;
 }

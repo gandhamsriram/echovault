@@ -41,8 +41,11 @@ class TestImageUnderstanding(unittest.TestCase):
         client = MagicMock()
         client.models.generate_content.return_value = _mock_vision_response(
             {
+                "category": "travel",
                 "ocr_text": None,
                 "visual_description": "Several people standing together on a sandy beach near ocean waves at sunset.",
+                "objects_and_subjects": ["people", "sandy beach", "ocean waves"],
+                "topics": ["beach", "travel", "sunset"],
                 "has_useful_content": True,
             }
         )
@@ -54,7 +57,10 @@ class TestImageUnderstanding(unittest.TestCase):
 
         self.assertEqual(len(sections), 1)
         self.assertEqual(sections[0].location_ref, "Image Analysis")
+        self.assertIn("Category: travel", sections[0].content)
         self.assertIn("Visual Description:", sections[0].content)
+        self.assertIn("Visible Objects & Subjects:", sections[0].content)
+        self.assertIn("Topics:", sections[0].content)
         self.assertIn("sandy beach", sections[0].content)
 
         chunks = chunk_sections(sections, file_name="beach.png")
