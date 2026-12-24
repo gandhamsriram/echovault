@@ -68,6 +68,21 @@ export async function deleteConversation(id: string): Promise<void> {
   if (error) throw new Error(error.message);
 }
 
+export async function deleteChatMessagesByIds(
+  conversationId: string,
+  messageIds: string[],
+): Promise<void> {
+  if (messageIds.length === 0) return;
+  const { client, userId } = await requireSession();
+  const { error } = await client
+    .from('chat_messages')
+    .delete()
+    .eq('conversation_id', conversationId)
+    .eq('user_id', userId)
+    .in('id', messageIds);
+  if (error) throw new Error(error.message);
+}
+
 export async function listMessages(conversationId: string): Promise<ChatMessageRow[]> {
   const { client, userId } = await requireSession();
   const { data, error } = await client

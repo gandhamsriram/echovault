@@ -5,12 +5,14 @@ import { motion } from 'framer-motion';
 import {
   AlertCircle,
   ArrowUpRight,
+  Check,
   Copy,
   Download,
   FileText,
   Layers,
   Loader2,
   MessageSquareText,
+  Pencil,
   Plus,
   Search,
   Send,
@@ -25,6 +27,7 @@ import { useToast } from '../hooks/useToast';
 import {
   askEchoVaultRag,
   createConversation,
+  deleteChatMessagesByIds,
   deleteConversation,
   discoverRelevantDocuments,
   listConversations,
@@ -40,11 +43,16 @@ import {
 } from '../services/memoryService';
 import type { MemoryFileType } from '../types';
 import type {
+  ChatMessageRow,
   DiscoveredDocument,
   MemoryRow,
   RagCitation,
   SemanticSearchResult,
 } from '../types/database';
+import {
+  buildEditResendPlan,
+  copyUserPromptToClipboard,
+} from '../utils/chatMessageEdit';
 import { copyAnswerToClipboard } from '../utils/copyAnswer';
 import {
   detectDocumentRetrievalRequest,
@@ -226,9 +234,16 @@ export function AskEchoVaultPage() {
   const [retrievedDocsByMsgId, setRetrievedDocsByMsgId] = useState<
     Record<string, { memory: MemoryRow; signedUrl: string }>
   >({});
+  const [editingMessage, setEditingMessage] = useState<ChatMessageRow | null>(null);
+  const [copiedUserMsgId, setCopiedUserMsgId] = useState<string | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const answerRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  useEffect(() => {
+    setEditingMessage(null);
+  }, [selectedConversationId]);
 
   const conversationsQuery = useQuery({
     queryKey: ['chat-conversations', authUser?.id],
@@ -652,6 +667,32 @@ export function AskEchoVaultPage() {
     return convId;
   };
 
+  const handleCopyUserMessage = async (msg: ChatMessageRow) => {
+    try {
+      await copyUserPromptToClipboard(msg.content);
+      setCopiedUserMsgId(msg.id);
+      window.setTimeout(() => {
+        setCopiedUserMsgId((prev) => (prev === msg.id ? null : prev));
+      }, 1800);
+    } catch {
+      toast({ title: 'Unable to copy message', variant: 'error' });
+    }
+  };
+
+  const handleStartEditUserMessage = (msg: ChatMessageRow) => {
+    if (isSending) return;
+    setEditingMessage(msg);
+    setInput(msg.content);
+    window.setTimeout(() => {
+      inputRef.current?.focus();
+    }, 0);
+  };
+
+  const handleCancelEditUserMessage = () => {
+    setEditingMessage(null);
+    setInput('');
+  };
+
   const handleAsk = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = input.trim();
@@ -662,10 +703,34 @@ export function AskEchoVaultPage() {
 
     try {
       const convId = await ensureConversation(trimmed);
-      const historyPayload = messages.slice(-6).map((m) => ({
+      let historyPayload = messages.slice(-6).map((m) => ({
         role: m.role,
         content: m.content,
       }));
+
+      if (editingMessage && editingMessage.conversation_id === convId) {
+        const plan = buildEditResendPlan(messages, editingMessage.id);
+        historyPayload = plan.priorHistory;
+        setEditingMessage(null);
+        setPendingDiscovery(null);
+        setPendingRetrieval(null);
+        if (plan.staleMessageIds.length > 0) {
+          const staleSet = new Set(plan.staleMessageIds);
+          if (activeSourceMessageId && staleSet.has(activeSourceMessageId)) {
+            setActiveSourceMessageId(null);
+            setActiveCitationKey(null);
+          }
+          setRetrievedDocsByMsgId((prev) => {
+            const next = { ...prev };
+            for (const id of plan.staleMessageIds) {
+              delete next[id];
+            }
+            return next;
+          });
+          await deleteChatMessagesByIds(convId, plan.staleMessageIds);
+          await queryClient.invalidateQueries({ queryKey: ['chat-messages', convId] });
+        }
+      }
 
       // 1. Handle explicit "Search all my documents" command
       if (SEARCH_ALL_PATTERN.test(trimmed)) {
@@ -1403,10 +1468,46 @@ export function AskEchoVaultPage() {
               ) : (
                 messages.map((msg) =>
                   msg.role === 'user' ? (
-                    <div key={msg.id} className="border-b border-[#EAE9E3] pb-3.5">
-                      <p className="text-[11px] font-medium text-[#8C9088]">
-                        You · {formatShortDate(msg.created_at)}
-                      </p>
+                    <div
+                      key={msg.id}
+                      className={cn(
+                        'group border-b border-[#EAE9E3] pb-3.5 transition-colors',
+                        editingMessage?.id === msg.id && 'rounded-md bg-[#EEF3ED]/50 px-2.5 pt-2',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] font-medium text-[#8C9088]">
+                          You · {formatShortDate(msg.created_at)}
+                        </p>
+                        <div className="flex items-center gap-1 opacity-100 transition-opacity sm:opacity-75 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                          <button
+                            type="button"
+                            onClick={() => void handleCopyUserMessage(msg)}
+                            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-[#666B63] transition hover:bg-[#F3F2EE] hover:text-[#252923] cursor-pointer"
+                            title="Copy message"
+                            aria-label="Copy message"
+                          >
+                            {copiedUserMsgId === msg.id ? (
+                              <>
+                                <Check className="h-3.5 w-3.5 text-[#3F593D]" />
+                                <span className="text-[#3F593D] font-medium">Copied</span>
+                              </>
+                            ) : (
+                              <Copy className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSending}
+                            onClick={() => handleStartEditUserMessage(msg)}
+                            className="inline-flex items-center rounded p-1 text-[#666B63] transition hover:bg-[#F3F2EE] hover:text-[#252923] disabled:opacity-40 cursor-pointer"
+                            title="Edit message"
+                            aria-label="Edit message"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
                       <h3 className="mt-1 text-[18px] font-semibold leading-snug text-[#252923]">
                         {msg.content}
                       </h3>
@@ -1633,28 +1734,63 @@ export function AskEchoVaultPage() {
               onSubmit={(e) => void handleAsk(e)}
               className="border-t border-[#EAE9E3] bg-[#FAF9F6] p-3.5"
             >
+              {editingMessage && (
+                <div className="mb-2 flex items-center justify-between gap-2 rounded-md border border-[#D4DDD1] bg-[#EEF3ED] px-3 py-1.5 text-xs text-[#3F593D]">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Pencil className="h-3 w-3" />
+                    Editing message — resending will replace its previous reply
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCancelEditUserMessage}
+                    disabled={isSending}
+                    className="rounded px-2 py-0.5 text-[11px] font-medium text-[#252923] hover:bg-white cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
               <div className="flex items-center gap-2">
                 <input
+                  ref={inputRef}
                   type="text"
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && editingMessage && !isSending) {
+                      handleCancelEditUserMessage();
+                    }
+                  }}
                   disabled={isSending}
                   placeholder={
-                    activePending
-                      ? 'Type a filename, number, "yes", or "Search all my documents"…'
-                      : selectedDocument
-                        ? `Ask about ${selectedDocument.file_name}…`
-                        : 'Ask a question about your saved documents…'
+                    editingMessage
+                      ? 'Edit your message…'
+                      : activePending
+                        ? 'Type a filename, number, "yes", or "Search all my documents"…'
+                        : selectedDocument
+                          ? `Ask about ${selectedDocument.file_name}…`
+                          : 'Ask a question about your saved documents…'
                   }
                   className="h-9.5 flex-1 rounded-md border border-[#EAE9E3] bg-white px-3.5 text-[13px] text-[#252923] placeholder-[#8C9088] focus:border-[#879B83] focus:outline-none focus:ring-2 focus:ring-[#879B83]/20 disabled:opacity-60"
                 />
+                {editingMessage && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="md"
+                    disabled={isSending}
+                    onClick={handleCancelEditUserMessage}
+                  >
+                    Cancel
+                  </Button>
+                )}
                 <Button type="submit" size="md" disabled={!input.trim() || isSending}>
                   {isSending ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
                     <Send className="h-3.5 w-3.5" />
                   )}
-                  Ask
+                  {editingMessage ? 'Resend' : 'Ask'}
                 </Button>
               </div>
             </form>
