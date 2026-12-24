@@ -20,9 +20,9 @@ from app.config import settings
 from app.services.gemini_client import GeminiConfigError, classify_gemini_error, get_gemini_client
 from app.services.supabase_rest import SupabaseAccessError, UserScopedSupabaseClient
 
-BATCH_SIZE_CHUNKS = 20
-MAX_BATCH_CHARS = 32_000
-MAX_GEMINI_RETRIES = 2
+BATCH_SIZE_CHUNKS = 12
+MAX_BATCH_CHARS = 20_000
+MAX_GEMINI_RETRIES = 3
 MAX_LOCK_AGE_SECONDS = 180.0
 
 STANDARD_ENTITY_TYPES = {
@@ -189,10 +189,96 @@ def _batch_chunks(chunks: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
     return batches
 
 
+def _strip_json_fences(raw_text: str) -> str:
+    text = raw_text.strip()
+    if text.startswith("```"):
+        text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+        text = re.sub(r"\s*```$", "", text)
+    return text.strip()
+
+
+def _safe_float_confidence(raw: Any, default: float = 0.8) -> float:
+    try:
+        val = float(raw)
+        if val != val:  # NaN check
+            return default
+        return min(max(val, 0.0), 1.0)
+    except (TypeError, ValueError):
+        return default
+
+
+def _parse_and_validate_graph_output(raw_text: str) -> GraphBatchOutput:
+    """Parse Gemini JSON output and validate/sanitize individual entities & relationships."""
+    cleaned = _strip_json_fences(raw_text)
+    parsed_json = json.loads(cleaned)
+    if not isinstance(parsed_json, dict):
+        raise ValueError("Root JSON value must be an object.")
+
+    raw_entities = parsed_json.get("entities")
+    raw_rels = parsed_json.get("relationships")
+    if raw_entities is not None and not isinstance(raw_entities, list):
+        raise ValueError("'entities' must be a list.")
+    if raw_rels is not None and not isinstance(raw_rels, list):
+        raise ValueError("'relationships' must be a list.")
+
+    valid_entities: list[ExtractedEntity] = []
+    for item in raw_entities or []:
+        if not isinstance(item, dict):
+            continue
+        name = re.sub(r"\s+", " ", str(item.get("name") or "").strip())[:160]
+        if not name:
+            continue
+        desc_raw = item.get("description")
+        desc = str(desc_raw).strip()[:600] if desc_raw is not None and str(desc_raw).strip() else None
+        loc_raw = item.get("location_ref")
+        loc = str(loc_raw).strip()[:200] if loc_raw is not None and str(loc_raw).strip() else None
+        try:
+            valid_entities.append(
+                ExtractedEntity(
+                    name=name,
+                    entity_type=str(item.get("entity_type") or "other").strip()[:64] or "other",
+                    description=desc,
+                    confidence=_safe_float_confidence(item.get("confidence"), 0.8),
+                    location_ref=loc,
+                )
+            )
+        except ValidationError:
+            continue
+
+    valid_rels: list[ExtractedRelationship] = []
+    for item in raw_rels or []:
+        if not isinstance(item, dict):
+            continue
+        src = re.sub(r"\s+", " ", str(item.get("source_entity") or "").strip())[:160]
+        tgt = re.sub(r"\s+", " ", str(item.get("target_entity") or "").strip())[:160]
+        if not src or not tgt:
+            continue
+        rel_type = str(item.get("relationship_type") or "related_to").strip()[:80] or "related_to"
+        ev_raw = item.get("evidence")
+        ev = str(ev_raw).strip()[:500] if ev_raw is not None and str(ev_raw).strip() else None
+        loc_raw = item.get("location_ref")
+        loc = str(loc_raw).strip()[:200] if loc_raw is not None and str(loc_raw).strip() else None
+        try:
+            valid_rels.append(
+                ExtractedRelationship(
+                    source_entity=src,
+                    target_entity=tgt,
+                    relationship_type=rel_type,
+                    confidence=_safe_float_confidence(item.get("confidence"), 0.8),
+                    evidence=ev,
+                    location_ref=loc,
+                )
+            )
+        except ValidationError:
+            continue
+
+    return GraphBatchOutput(entities=valid_entities, relationships=valid_rels)
+
+
 def _call_gemini_structured(
     prompt: str,
 ) -> GraphBatchOutput:
-    """Invoke Gemini with JSON response mode, bounded backoff, and strict Pydantic validation."""
+    """Invoke Gemini with JSON response mode, bounded backoff, and resilient Pydantic validation."""
     try:
         client = get_gemini_client()
     except GeminiConfigError as exc:
@@ -209,30 +295,28 @@ def _call_gemini_structured(
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
                     temperature=0.1,
-                    max_output_tokens=2048,
+                    max_output_tokens=4096,
                 ),
             )
             raw_text = (response.text or "").strip()
             if not raw_text:
-                raise GraphExtractionError(
-                    "The AI service returned empty graph extraction output.",
-                    status_code=502,
-                )
+                last_safe_msg = "The AI service returned empty graph extraction output."
+                last_status = 502
+                if attempt < MAX_GEMINI_RETRIES:
+                    time.sleep(min(2.0 ** (attempt - 1), 4.0))
+                    continue
+                raise GraphExtractionError(last_safe_msg, status_code=502)
 
-            parsed_json = json.loads(raw_text)
-            if not isinstance(parsed_json, dict):
-                raise GraphExtractionError(
-                    "The AI service returned malformed graph extraction JSON.",
-                    status_code=502,
-                )
-            return GraphBatchOutput.model_validate(parsed_json)
+            return _parse_and_validate_graph_output(raw_text)
         except GraphExtractionError:
             raise
-        except (json.JSONDecodeError, ValidationError) as exc:
-            raise GraphExtractionError(
-                "The AI service returned invalid structured graph data. Please retry.",
-                status_code=502,
-            ) from exc
+        except (json.JSONDecodeError, ValidationError, ValueError):
+            last_safe_msg = "The AI service returned invalid structured graph data. Please retry."
+            last_status = 502
+            if attempt < MAX_GEMINI_RETRIES:
+                time.sleep(min(2.0 ** (attempt - 1), 4.0))
+                continue
+            raise GraphExtractionError(last_safe_msg, status_code=502)
         except Exception as exc:
             safe_msg, should_retry, http_status = classify_gemini_error(exc)
             last_safe_msg = safe_msg

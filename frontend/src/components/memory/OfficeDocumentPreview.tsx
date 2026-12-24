@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, ExternalLink, Loader2 } from 'lucide-react';
+import { AlertCircle, ExternalLink, Info, Loader2 } from 'lucide-react';
 import { downloadMemoryBlob, fetchMemoryPreviewPdfBlob } from '../../services/memoryService';
 import { cn } from '../../utils/helpers';
 import { DocxPreview } from './DocxPreview';
@@ -157,10 +157,13 @@ export function OfficeDocumentPreview({
       )}
 
       {error && viewMode === 'document' && (
-        <div className="flex items-center gap-2 border-b border-[#E6D1CE] bg-[#F8F0EF] px-3 py-2 text-[11px] text-[#9B3D3D]">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">
-            High-fidelity layout unavailable ({error}). Showing direct DOCX view.
+        <div
+          className="flex items-center gap-2 border-b border-[#EAE9E3] bg-[#F3F2EE] px-3 py-2 text-[11px] text-[#666B63]"
+          title={error}
+        >
+          <Info className="h-3.5 w-3.5 shrink-0 text-[#647660]" />
+          <span>
+            Server-side page layout is unavailable in this environment. Showing client-side DOCX preview.
           </span>
         </div>
       )}
@@ -191,9 +194,14 @@ export function OfficeDocumentPreview({
           </div>
         )
       ) : (
-        <div className="flex h-44 flex-col items-center justify-center px-4 text-center text-xs text-[#9B3D3D]">
-          <AlertCircle className="mb-1.5 h-4 w-4" />
-          {error ?? 'Visual preview unavailable. Use Download to open this file.'}
+        <div className="flex h-44 flex-col items-center justify-center px-6 text-center text-xs text-[#666B63]">
+          <Info className="mb-1.5 h-4 w-4 text-[#647660]" />
+          <p className="font-medium text-[#252923]">
+            Visual preview is unavailable for this document format in the Vercel environment.
+          </p>
+          <p className="mt-1 text-[11px] text-[#8C9088]">
+            Use the Download button above to open the original file.
+          </p>
         </div>
       )}
     </div>

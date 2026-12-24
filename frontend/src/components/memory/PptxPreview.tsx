@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import JSZip from 'jszip';
 import {
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
+  Info,
   Loader2,
   Presentation,
 } from 'lucide-react';
@@ -14,6 +14,7 @@ interface SlideData {
   number: number;
   title: string;
   paragraphs: string[];
+  notes: string[];
 }
 
 interface PptxPreviewProps {
@@ -23,11 +24,11 @@ interface PptxPreviewProps {
   initialSlide?: number | null;
 }
 
-function extractSlideTexts(xmlText: string): { title: string; paragraphs: string[] } {
+function extractXmlParagraphs(xmlText: string): string[] {
   const parser = new DOMParser();
   const doc = parser.parseFromString(xmlText, 'application/xml');
   if (doc.querySelector('parsererror')) {
-    return { title: '', paragraphs: [] };
+    return [];
   }
 
   const paragraphNodes = Array.from(doc.getElementsByTagName('a:p'));
@@ -42,10 +43,19 @@ function extractSlideTexts(xmlText: string): { title: string; paragraphs: string
     if (text) lines.push(text);
   }
 
+  return lines;
+}
+
+function extractSlideTexts(xmlText: string): { title: string; paragraphs: string[] } {
+  const lines = extractXmlParagraphs(xmlText);
   return {
     title: lines[0] ?? '',
     paragraphs: lines.slice(1),
   };
+}
+
+function extractSpeakerNotes(xmlText: string): string[] {
+  return extractXmlParagraphs(xmlText).filter((line) => !/^\d+$/.test(line.trim()));
 }
 
 export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: PptxPreviewProps) {
@@ -54,7 +64,7 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
   const [loading, setLoading] = useState(true);
   const [visualError, setVisualError] = useState<string | null>(null);
 
-  // Text fallback state (only used when LibreOffice PDF conversion fails)
+  // Text fallback state (used when LibreOffice PDF conversion is unavailable, e.g. on Vercel)
   const [slides, setSlides] = useState<SlideData[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
 
@@ -84,7 +94,7 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
           err instanceof Error ? err.message : 'Unable to generate full visual slide preview.';
         setVisualError(msg);
 
-        // Fall back to safe slide-text extraction for .pptx if visual conversion is unavailable
+        // Fall back to safe slide-text + speaker-notes extraction for .pptx
         if (fallbackBlob) {
           try {
             const buffer = await fallbackBlob.arrayBuffer();
@@ -101,7 +111,16 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
             for (const entry of slideEntries) {
               const xml = await zip.files[entry.path].async('string');
               const { title: slideTitle, paragraphs } = extractSlideTexts(xml);
-              parsed.push({ number: entry.num, title: slideTitle, paragraphs });
+
+              let notes: string[] = [];
+              const notesPath = `ppt/notesSlides/notesSlide${entry.num}.xml`;
+              const notesFile = zip.files[notesPath];
+              if (notesFile) {
+                const notesXml = await notesFile.async('string');
+                notes = extractSpeakerNotes(notesXml);
+              }
+
+              parsed.push({ number: entry.num, title: slideTitle, paragraphs, notes });
             }
             if (active) {
               setSlides(parsed);
@@ -113,7 +132,7 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
               }
             }
           } catch {
-            // Keep visualError visible
+            // Binary .ppt or unreadable archive; keep fallback card visible
           }
         }
       } finally {
@@ -140,7 +159,7 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
     );
   }
 
-  // Primary: exact PDF.js canvas slide preview (guaranteed slide navigation + full visual fidelity)
+  // Primary: exact PDF.js canvas slide preview (local LibreOffice or PDF conversion)
   if (pdfBlob) {
     return (
       <PdfCanvasViewer
@@ -155,21 +174,23 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
     );
   }
 
-  // Graceful fallback to text-only slides if conversion failed
+  // Graceful fallback to slide-by-slide text + speaker notes preview
   const activeSlide = slides[currentIndex];
   if (activeSlide) {
     return (
       <div className="flex flex-col bg-[#FAF9F6]">
-        {visualError && (
-          <div className="flex items-center gap-2 border-b border-[#E6D1CE] bg-[#F8F0EF] px-3 py-2 text-[11px] text-[#9B3D3D]">
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">
-              Visual preview unavailable ({visualError}). Showing extracted text instead.
-            </span>
-          </div>
-        )}
-        <div className="p-4">
-          <div className="flex min-h-[200px] flex-col justify-between rounded-md border border-[#EAE9E3] bg-white p-5">
+        <div
+          className="flex items-center gap-2 border-b border-[#EAE9E3] bg-[#F3F2EE] px-3 py-2 text-[11px] text-[#666B63]"
+          title={visualError ?? undefined}
+        >
+          <Info className="h-3.5 w-3.5 shrink-0 text-[#647660]" />
+          <span>
+            Full visual slide rendering is unavailable in the current Vercel environment. Showing slide-by-slide text preview.
+          </span>
+        </div>
+
+        <div className="max-h-[380px] overflow-y-auto p-4">
+          <div className="flex min-h-[220px] flex-col justify-between rounded-md border border-[#EAE9E3] bg-white p-5">
             <div>
               <div className="flex items-center justify-between gap-2 border-b border-[#EAE9E3] pb-3">
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#647660]">
@@ -180,11 +201,11 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
                   {currentIndex + 1} / {slides.length}
                 </span>
               </div>
-              <div className="mt-4 space-y-2">
+              <div className="mt-4 space-y-3">
                 {activeSlide.title && (
                   <h4 className="text-[15px] font-semibold text-[#252923]">{activeSlide.title}</h4>
                 )}
-                {activeSlide.paragraphs.length > 0 && (
+                {activeSlide.paragraphs.length > 0 ? (
                   <ul className="space-y-1.5 text-[13px] text-[#666B63]">
                     {activeSlide.paragraphs.map((line, idx) => (
                       <li key={idx} className="flex gap-2">
@@ -193,11 +214,26 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
                       </li>
                     ))}
                   </ul>
+                ) : (
+                  !activeSlide.title && (
+                    <p className="text-xs italic text-[#8C9088]">No text found on this slide.</p>
+                  )
+                )}
+                {activeSlide.notes.length > 0 && (
+                  <div className="mt-4 rounded border border-[#EAE9E3] bg-[#FAF9F6] p-3">
+                    <p className="font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-[#647660]">
+                      Speaker notes
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#464A43]">
+                      {activeSlide.notes.join(' ')}
+                    </p>
+                  </div>
                 )}
               </div>
             </div>
           </div>
         </div>
+
         <div className="flex items-center justify-between border-t border-[#EAE9E3] bg-[#F3F2EE]/50 px-4 py-2">
           <button
             type="button"
@@ -208,7 +244,7 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
             <ChevronLeft className="h-3.5 w-3.5" />
             Prev
           </button>
-          <span className="text-[11px] text-[#8C9088]">Text fallback</span>
+          <span className="text-[11px] text-[#8C9088]">Slide text preview</span>
           <button
             type="button"
             onClick={() => setCurrentIndex((p) => Math.min(slides.length - 1, p + 1))}
@@ -224,9 +260,14 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
   }
 
   return (
-    <div className="flex h-44 flex-col items-center justify-center px-4 text-center text-xs text-[#9B3D3D]">
-      <AlertCircle className="mb-1.5 h-4 w-4" />
-      {visualError ?? 'Unable to preview this presentation. Use Download to open it.'}
+    <div className="flex h-48 flex-col items-center justify-center gap-1.5 bg-[#FAF9F6] px-6 text-center text-xs text-[#666B63]">
+      <Presentation className="mb-1 h-5 w-5 text-[#879B83]" />
+      <p className="font-medium text-[#252923]">
+        Presentation preview is unavailable in the current Vercel environment.
+      </p>
+      <p className="max-w-md text-[11px] text-[#8C9088]">
+        Legacy binary presentations (.ppt) require server-side conversion. Use the Download button above to open the original file.
+      </p>
     </div>
   );
 }

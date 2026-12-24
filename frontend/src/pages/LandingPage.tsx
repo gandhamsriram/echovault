@@ -436,15 +436,25 @@ export function LandingPage() {
       <footer className="border-t border-[#EAE9E3] bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-7 sm:flex-row sm:px-8">
           <Logo />
-          <p className="text-xs text-[#8C9088]">© {new Date().getFullYear()} EchoVault</p>
+          <p className="text-center text-xs text-[#666B63]">
+            © {new Date().getFullYear()} EchoVault. All rights reserved. Built with{' '}
+            <span className="text-[#647660]" aria-label="love">
+              ♥
+            </span>{' '}
+            by{' '}
+            <span className="font-medium text-[#252923] transition-colors hover:text-[#647660]">
+              Sriram Gandham
+            </span>
+            .
+          </p>
           <div className="flex items-center gap-5 text-xs text-[#666B63]">
-            <Link to="/dashboard" className="hover:text-[#252923]">
+            <Link to="/dashboard" className="transition hover:text-[#252923]">
               Dashboard
             </Link>
-            <Link to="/login" className="hover:text-[#252923]">
+            <Link to="/login" className="transition hover:text-[#252923]">
               Sign in
             </Link>
-            <Link to="/register" className="hover:text-[#252923]">
+            <Link to="/register" className="transition hover:text-[#252923]">
               Register
             </Link>
           </div>

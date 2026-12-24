@@ -63,7 +63,7 @@ echovault/
 | Phase 7 | Interactive Knowledge Graph | Completed |
 | Phase 8 | Knowledge Evolution & Impact Intelligence | Cancelled |
 | Phase 9 | Cloud Deployment | Completed |
-| Phase 10 | Testing & Final Improvements | Pending |
+| Phase 10 | Testing & Final Improvements | Completed |
 
 ## Getting Started
 
@@ -89,6 +89,6 @@ The application is deployed using Vercel and Supabase:
 
 ## Author
 
-**EchoVault Project**
+**Sriram Gandham**
 
-An AI-powered knowledge management platform.
+Built with EchoVault — an AI-powered personal knowledge management platform.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -11,7 +12,9 @@ import {
   Settings,
   X,
 } from 'lucide-react';
-import { mockMemories } from '../../data/mockData';
+import { useAuth } from '../../hooks/useAuth';
+import { listMemories } from '../../services/memoryService';
+import type { MemoryFileType } from '../../types';
 import { FileTypeIcon } from '../common/FileTypeIcon';
 
 interface CommandSearchModalProps {
@@ -27,9 +30,21 @@ const navTargets = [
   { label: 'Settings', path: '/settings', icon: Settings },
 ];
 
+function normalizeFileType(raw: string | null): MemoryFileType {
+  if (raw === 'pdf' || raw === 'image' || raw === 'doc' || raw === 'bookmark') return raw;
+  return 'doc';
+}
+
 export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
   const [query, setQuery] = useState('');
   const navigate = useNavigate();
+  const { authUser } = useAuth();
+
+  const memoriesQuery = useQuery({
+    queryKey: ['memories', authUser?.id],
+    queryFn: listMemories,
+    enabled: open && Boolean(authUser?.id),
+  });
 
   useEffect(() => {
     if (!open) setQuery('');
@@ -50,15 +65,18 @@ export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
   }, [query]);
 
   const filteredMemories = useMemo(() => {
+    const memories = memoriesQuery.data ?? [];
     const q = query.trim().toLowerCase();
-    if (!q) return mockMemories.slice(0, 4);
-    return mockMemories.filter(
-      (m) =>
-        m.title.toLowerCase().includes(q) ||
-        m.summary.toLowerCase().includes(q) ||
-        m.tags.some((t) => t.toLowerCase().includes(q)),
-    );
-  }, [query]);
+    if (!q) return memories.slice(0, 5);
+    return memories
+      .filter(
+        (m) =>
+          m.title.toLowerCase().includes(q) ||
+          (m.file_name ?? '').toLowerCase().includes(q) ||
+          (m.description ?? '').toLowerCase().includes(q),
+      )
+      .slice(0, 8);
+  }, [memoriesQuery.data, query]);
 
   const go = (path: string) => {
     navigate(path);
@@ -73,7 +91,7 @@ export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-[#172033]/25 backdrop-blur-[2px]"
+            className="fixed inset-0 bg-[#252923]/25 backdrop-blur-[2px]"
             onClick={onClose}
           />
           <motion.div
@@ -81,25 +99,25 @@ export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
             transition={{ duration: 0.16 }}
-            className="relative z-10 w-full max-w-xl overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-2xl shadow-slate-900/10"
+            className="relative z-10 w-full max-w-xl overflow-hidden rounded-xl border border-[#EAE9E3] bg-white shadow-2xl shadow-stone-900/10"
             role="dialog"
             aria-modal="true"
             aria-label="Global search"
           >
-            <div className="flex items-center gap-3 border-b border-[#E2E8F0] px-4 py-3">
-              <Search className="h-4.5 w-4.5 text-[#64748B]" />
+            <div className="flex items-center gap-3 border-b border-[#EAE9E3] px-4 py-3">
+              <Search className="h-4.5 w-4.5 text-[#666B63]" />
               <input
                 type="text"
                 autoFocus
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search memories, tags, or jump to a page…"
-                className="w-full bg-transparent text-sm text-[#172033] placeholder-[#94A3B8] focus:outline-none"
+                placeholder="Search your files or jump to a page…"
+                className="w-full bg-transparent text-sm text-[#252923] placeholder-[#8C9088] focus:outline-none"
               />
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-md p-1 text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#172033]"
+                className="rounded-md p-1 text-[#666B63] hover:bg-[#F3F2EE] hover:text-[#252923]"
                 aria-label="Close search"
               >
                 <X className="h-4 w-4" />
@@ -109,7 +127,7 @@ export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
             <div className="max-h-[60vh] overflow-y-auto p-2">
               {filteredPages.length > 0 && (
                 <div className="mb-2">
-                  <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                  <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C9088]">
                     Navigation
                   </p>
                   {filteredPages.map((page) => {
@@ -119,10 +137,10 @@ export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
                         key={page.path}
                         type="button"
                         onClick={() => go(page.path)}
-                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-sm text-[#172033] transition hover:bg-[#EEF2FF] hover:text-[#4F46E5] cursor-pointer"
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-sm text-[#252923] transition hover:bg-[#EEF3ED] hover:text-[#3F593D] cursor-pointer"
                       >
                         <span className="flex items-center gap-2.5">
-                          <Icon className="h-4 w-4 text-[#64748B]" />
+                          <Icon className="h-4 w-4 text-[#666B63]" />
                           {page.label}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 opacity-50" />
@@ -133,25 +151,33 @@ export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
               )}
 
               <div>
-                <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#94A3B8]">
+                <p className="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#8C9088]">
                   Memories
                 </p>
-                {filteredMemories.length === 0 ? (
-                  <p className="px-2.5 py-4 text-center text-xs text-[#64748B]">
-                    No memories match &ldquo;{query}&rdquo;.
+                {memoriesQuery.isLoading ? (
+                  <p className="px-2.5 py-4 text-center text-xs text-[#8C9088]">
+                    Loading your files…
+                  </p>
+                ) : filteredMemories.length === 0 ? (
+                  <p className="px-2.5 py-4 text-center text-xs text-[#8C9088]">
+                    {query.trim()
+                      ? `No files match "${query}".`
+                      : 'No files uploaded yet.'}
                   </p>
                 ) : (
                   filteredMemories.map((mem) => (
                     <button
                       key={mem.id}
                       type="button"
-                      onClick={() => go('/vault')}
-                      className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F8FAFC] cursor-pointer"
+                      onClick={() => go(`/vault?memory=${encodeURIComponent(mem.id)}`)}
+                      className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#FAF9F6] cursor-pointer"
                     >
-                      <FileTypeIcon type={mem.type} size="sm" />
+                      <FileTypeIcon type={normalizeFileType(mem.file_type)} size="sm" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-[#172033]">{mem.title}</p>
-                        <p className="truncate text-xs text-[#64748B]">{mem.tags.join(' • ')}</p>
+                        <p className="truncate text-sm font-medium text-[#252923]">{mem.title}</p>
+                        <p className="font-mono-tech truncate text-xs text-[#8C9088]">
+                          {mem.file_name ?? '—'}
+                        </p>
                       </div>
                     </button>
                   ))
@@ -159,7 +185,7 @@ export function CommandSearchModal({ open, onClose }: CommandSearchModalProps) {
               </div>
             </div>
 
-            <div className="flex items-center justify-between border-t border-[#E2E8F0] bg-[#F8FAFC] px-4 py-2 text-[11px] text-[#64748B]">
+            <div className="flex items-center justify-between border-t border-[#EAE9E3] bg-[#FAF9F6] px-4 py-2 text-[11px] text-[#666B63]">
               <span>Press Esc to close</span>
               <span>EchoVault Quick Jump</span>
             </div>

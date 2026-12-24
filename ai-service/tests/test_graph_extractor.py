@@ -330,6 +330,51 @@ class TestGraphExtractor(unittest.TestCase):
         self.assertEqual(mock_sleep2.call_count, 0)
         self.assertNotIn("401", str(ctx.exception))
 
+    def test_14_resilient_json_fences_partial_items_and_retry(self) -> None:
+        sb = FakeUserScopedSupabase([self.mem_a], self.chunks_a)
+        fenced_payload = (
+            "```json\n"
+            + json.dumps(
+                {
+                    "entities": [
+                        "invalid-string-entry",
+                        {"name": "", "entity_type": "concept"},
+                        {
+                            "name": "React",
+                            "entity_type": "technology",
+                            "description": "UI " * 250,
+                            "confidence": 1.7,
+                            "location_ref": "Page 1",
+                        },
+                        {"name": "FastAPI", "entity_type": "technology", "confidence": 0.9},
+                    ],
+                    "relationships": [
+                        {"source_entity": "React", "target_entity": "", "relationship_type": "uses"},
+                        {
+                            "source_entity": "React",
+                            "target_entity": "FastAPI",
+                            "relationship_type": "connects to",
+                            "confidence": -0.2,
+                            "evidence": "E" * 600,
+                        },
+                    ],
+                }
+            )
+            + "\n```"
+        )
+        client = MagicMock()
+        client.models.generate_content.side_effect = [
+            _make_gemini_response("{truncated"),
+            _make_gemini_response(fenced_payload),
+        ]
+        with patch("app.services.graph_extractor.get_gemini_client", return_value=client), \
+             patch("app.services.graph_extractor.time.sleep") as mock_sleep:
+            res = extract_graph_for_memory(sb, self.user_a, "mem-a")
+        self.assertEqual(client.models.generate_content.call_count, 2)
+        self.assertEqual(mock_sleep.call_count, 1)
+        self.assertEqual(res["entities_created"], 2)
+        self.assertEqual(res["relationships_created"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
