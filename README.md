@@ -52,7 +52,7 @@ echovault/
 ├── frontend/               # React 19 + Vite + TypeScript web app
 ├── backend/                # Express 5 + TypeScript API proxy & health service
 ├── ai-service/             # FastAPI + Gemini extraction, embeddings, RAG & graph extraction
-├── supabase/               # SQL migrations (001–007, 009) & RLS verification scripts
+├── supabase/               # SQL migrations (001–007) & RLS verification scripts
 ├── docs/                   # Project rules, local setup guide & Vercel deployment docs
 ├── package.json            # npm workspaces root scripts
 └── README.md
@@ -94,18 +94,26 @@ echovault/
 
 ## 9. Local Setup, Environment & Execution
 
-See the complete step-by-step instructions in [docs/LOCAL_SETUP_AND_RUN.md](docs/LOCAL_SETUP_AND_RUN.md) and engineering standards in [docs/PROJECT_RULES.md](docs/PROJECT_RULES.md).
+See the complete guide in [docs/LOCAL_SETUP_AND_RUN.md](docs/LOCAL_SETUP_AND_RUN.md) and engineering rules in [docs/PROJECT_RULES.md](docs/PROJECT_RULES.md).
 
-Quick start (Windows PowerShell):
+**First-Time Setup (New Laptop — Windows PowerShell):**
 ```powershell
 git clone https://github.com/gandhamsriram/echovault.git
 cd echovault
 npm install
+cd ai-service
+if (-not (Test-Path .venv)) { python -m venv .venv }
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+cd ..
 # Configure frontend/.env.local, backend/.env, and ai-service/.env
-npm run dev:api   # Terminal 1 (Express :4000)
-npm run dev:web   # Terminal 2 (Vite :5173)
 ```
-*(Run `uvicorn app.main:app --host 127.0.0.1 --port 8000` inside `ai-service/.venv` in Terminal 3.)*
+*(macOS/Linux: use `python3 -m venv .venv`, `source .venv/bin/activate`, and `pip install -r requirements.txt`. Never copy `.venv`, `node_modules`, or `.env` files between laptops.)*
+
+**Daily Startup (Already Configured Laptop — 3 Simultaneous Terminals):**
+- **Terminal 1 (`ai-service/`):** `python -m uvicorn app.main:app --host 127.0.0.1 --port 8000` *(or `.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000` if `.venv` is not auto-activated)*
+- **Terminal 2 (project root):** `npm run dev:api` *(port `4000`)*
+- **Terminal 3 (project root):** `npm run dev:web` *(port `5173`)*
 
 ---
 

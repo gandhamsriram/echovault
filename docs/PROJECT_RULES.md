@@ -41,3 +41,21 @@ These rules govern all ongoing development, maintenance, and AI-assisted changes
   - `npm run typecheck` and `npm run build` (frontend & backend)
   - `python -m unittest discover -s tests -v` and `py_compile` (`ai-service`)
 - Keep GitHub (`origin/main`) and Vercel (`echovault-frontend`, `echovault-backend`, `echovault-ai`) synchronized only after local checks pass. Never force-push.
+
+---
+
+## 6. Local Environment, Python `.venv` & Terminal Startup Rules
+
+### Python Virtual Environment (`ai-service/.venv`)
+- **Detect and reuse:** Always check whether `ai-service/.venv` already exists. If it exists and works, reuse it; never recreate or overwrite an existing working environment unnecessarily.
+- **Create only when missing:** On a new machine or when `.venv` is missing, create it inside `ai-service/` using `python -m venv .venv` (Windows) or `python3 -m venv .venv` (macOS/Linux), and install dependencies from `requirements.txt` only when needed.
+- **Automatic IDE activation:** `.vscode/settings.json` configures `${workspaceFolder}/ai-service/.venv/Scripts/python.exe` as the default interpreter and enables automatic virtual environment activation in new Antigravity/VS Code integrated terminals where supported.
+- **Portability & clean distributions:** Never transfer `.venv` between laptops, never hardcode absolute laptop-specific paths, and never include `.venv`, `node_modules`, actual `.env`/`.env.local` files, or API keys in GitHub or ZIP distributions.
+
+### Simultaneous 3-Terminal Startup Rules
+All three services must run simultaneously in three separate integrated terminals:
+1. **Terminal 1 — AI Service (Port `8000`):** Working directory `ai-service/`, using the `.venv` Python interpreter (`python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`).
+2. **Terminal 2 — Backend API (Port `4000`):** Working directory project root, running `npm run dev:api`.
+3. **Terminal 3 — Frontend Web App (Port `5173`):** Working directory project root, running `npm run dev:web`.
+
+See [docs/LOCAL_SETUP_AND_RUN.md](LOCAL_SETUP_AND_RUN.md) for the full distinction between **first-time setup on a new laptop**, **daily startup on an already configured laptop**, and **manual `.venv` recovery**.
