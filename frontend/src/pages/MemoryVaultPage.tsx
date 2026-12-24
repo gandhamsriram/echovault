@@ -902,6 +902,8 @@ export function MemoryVaultPage() {
                     <PptxPreview
                       key={selectedMemory.id}
                       memoryId={selectedMemory.id}
+                      storagePath={selectedMemory.storage_path}
+                      fileName={selectedMemory.file_name}
                       title={selectedMemory.title}
                       fallbackBlob={previewBlob}
                       initialSlide={activeCitationPage}

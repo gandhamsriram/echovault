@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react';
 import JSZip from 'jszip';
 import {
+  AlertCircle,
   ChevronLeft,
   ChevronRight,
   Info,
   Loader2,
   Presentation,
 } from 'lucide-react';
-import { fetchMemoryPreviewPdfBlob } from '../../services/memoryService';
+import {
+  downloadMemoryBlob,
+  fetchMemoryPreviewPdfBlob,
+} from '../../services/memoryService';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 interface SlideData {
@@ -19,6 +23,8 @@ interface SlideData {
 
 interface PptxPreviewProps {
   memoryId: string;
+  storagePath: string | null;
+  fileName: string | null;
   title: string;
   fallbackBlob: Blob | null;
   initialSlide?: number | null;
@@ -58,17 +64,27 @@ function extractSpeakerNotes(xmlText: string): string[] {
   return extractXmlParagraphs(xmlText).filter((line) => !/^\d+$/.test(line.trim()));
 }
 
-export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: PptxPreviewProps) {
+export function PptxPreview({
+  memoryId,
+  storagePath,
+  fileName,
+  title,
+  fallbackBlob,
+  initialSlide,
+}: PptxPreviewProps) {
   const [pdfBlob, setPdfBlob] = useState<Blob | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [visualError, setVisualError] = useState<string | null>(null);
+  const [parseError, setParseError] = useState<string | null>(null);
 
   // Text fallback state (used when LibreOffice PDF conversion is unavailable, e.g. on Vercel)
   const [slides, setSlides] = useState<SlideData[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   const safeSlide = initialSlide && initialSlide >= 1 ? Math.floor(initialSlide) : null;
+  const lowerName = (fileName ?? '').toLowerCase();
+  const isLegacyPpt = lowerName.endsWith('.ppt');
 
   useEffect(() => {
     let active = true;
@@ -76,12 +92,13 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
 
     setLoading(true);
     setVisualError(null);
+    setParseError(null);
     setPdfBlob(null);
     setPdfUrl(null);
     setSlides([]);
     setCurrentIndex(0);
 
-    const loadVisualPreview = async () => {
+    const loadPreview = async () => {
       try {
         const blob = await fetchMemoryPreviewPdfBlob(memoryId);
         if (!active) return;
@@ -94,45 +111,77 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
           err instanceof Error ? err.message : 'Unable to generate full visual slide preview.';
         setVisualError(msg);
 
-        // Fall back to safe slide-text + speaker-notes extraction for .pptx
-        if (fallbackBlob) {
+        if (isLegacyPpt) {
+          return;
+        }
+
+        // Download the original .pptx from private Supabase Storage if not already passed
+        let sourceBlob = fallbackBlob;
+        if (!sourceBlob && storagePath) {
           try {
-            const buffer = await fallbackBlob.arrayBuffer();
-            const zip = await JSZip.loadAsync(buffer);
-            const slideEntries = Object.keys(zip.files)
-              .map((path) => {
-                const match = /^ppt\/slides\/slide(\d+)\.xml$/i.exec(path);
-                return match ? { path, num: Number(match[1]) } : null;
-              })
-              .filter((item): item is { path: string; num: number } => Boolean(item))
-              .sort((a, b) => a.num - b.num);
-
-            const parsed: SlideData[] = [];
-            for (const entry of slideEntries) {
-              const xml = await zip.files[entry.path].async('string');
-              const { title: slideTitle, paragraphs } = extractSlideTexts(xml);
-
-              let notes: string[] = [];
-              const notesPath = `ppt/notesSlides/notesSlide${entry.num}.xml`;
-              const notesFile = zip.files[notesPath];
-              if (notesFile) {
-                const notesXml = await notesFile.async('string');
-                notes = extractSpeakerNotes(notesXml);
-              }
-
-              parsed.push({ number: entry.num, title: slideTitle, paragraphs, notes });
-            }
+            sourceBlob = await downloadMemoryBlob(storagePath);
+          } catch (dlErr) {
             if (active) {
-              setSlides(parsed);
-              if (safeSlide && parsed.length > 0) {
-                const exactIdx = parsed.findIndex((s) => s.number === safeSlide);
-                setCurrentIndex(
-                  exactIdx >= 0 ? exactIdx : Math.min(safeSlide - 1, parsed.length - 1),
-                );
-              }
+              setParseError(
+                dlErr instanceof Error
+                  ? dlErr.message
+                  : 'Unable to download presentation from storage.',
+              );
             }
-          } catch {
-            // Binary .ppt or unreadable archive; keep fallback card visible
+            return;
+          }
+        }
+
+        if (!sourceBlob || !active) return;
+
+        try {
+          const buffer = await sourceBlob.arrayBuffer();
+          const zip = await JSZip.loadAsync(buffer);
+          const slideEntries = Object.keys(zip.files)
+            .map((path) => {
+              const match = /^ppt\/slides\/slide(\d+)\.xml$/i.exec(path);
+              return match ? { path, num: Number(match[1]) } : null;
+            })
+            .filter((item): item is { path: string; num: number } => Boolean(item))
+            .sort((a, b) => a.num - b.num);
+
+          if (slideEntries.length === 0) {
+            if (active) {
+              setParseError('No readable slides were found inside this presentation.');
+            }
+            return;
+          }
+
+          const parsed: SlideData[] = [];
+          for (const entry of slideEntries) {
+            const xml = await zip.files[entry.path].async('string');
+            const { title: slideTitle, paragraphs } = extractSlideTexts(xml);
+
+            let notes: string[] = [];
+            const notesPath = `ppt/notesSlides/notesSlide${entry.num}.xml`;
+            const notesFile = zip.files[notesPath];
+            if (notesFile) {
+              const notesXml = await notesFile.async('string');
+              notes = extractSpeakerNotes(notesXml);
+            }
+
+            parsed.push({ number: entry.num, title: slideTitle, paragraphs, notes });
+          }
+
+          if (active) {
+            setSlides(parsed);
+            if (safeSlide && parsed.length > 0) {
+              const exactIdx = parsed.findIndex((s) => s.number === safeSlide);
+              setCurrentIndex(
+                exactIdx >= 0 ? exactIdx : Math.min(safeSlide - 1, parsed.length - 1),
+              );
+            }
+          }
+        } catch {
+          if (active) {
+            setParseError(
+              'Unable to parse this presentation file. It may be corrupt or unsupported — use Download to open it.',
+            );
           }
         }
       } finally {
@@ -140,7 +189,7 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
       }
     };
 
-    void loadVisualPreview();
+    void loadPreview();
 
     return () => {
       active = false;
@@ -148,18 +197,18 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
         URL.revokeObjectURL(createdUrl);
       }
     };
-  }, [memoryId, fallbackBlob, safeSlide]);
+  }, [memoryId, storagePath, fallbackBlob, safeSlide, isLegacyPpt]);
 
   if (loading) {
     return (
       <div className="flex h-64 flex-col items-center justify-center gap-2 bg-[#FAF9F6] text-xs text-[#666B63]">
         <Loader2 className="h-4.5 w-4.5 animate-spin text-[#879B83]" />
-        <span>Rendering full slide preview…</span>
+        <span>Rendering slide preview…</span>
       </div>
     );
   }
 
-  // Primary: exact PDF.js canvas slide preview (local LibreOffice or PDF conversion)
+  // Primary: exact PDF.js canvas slide preview (local LibreOffice conversion)
   if (pdfBlob) {
     return (
       <PdfCanvasViewer
@@ -174,7 +223,7 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
     );
   }
 
-  // Graceful fallback to slide-by-slide text + speaker notes preview
+  // Fallback: slide-by-slide text + speaker notes preview for .pptx
   const activeSlide = slides[currentIndex];
   if (activeSlide) {
     return (
@@ -255,6 +304,15 @@ export function PptxPreview({ memoryId, title, fallbackBlob, initialSlide }: Ppt
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
+      </div>
+    );
+  }
+
+  if (parseError) {
+    return (
+      <div className="flex h-48 flex-col items-center justify-center gap-1.5 bg-[#FAF9F6] px-6 text-center text-xs text-[#9B3D3D]">
+        <AlertCircle className="mb-1 h-4 w-4" />
+        <p className="font-medium">{parseError}</p>
       </div>
     );
   }

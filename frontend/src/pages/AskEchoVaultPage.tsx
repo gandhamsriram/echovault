@@ -6,6 +6,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   Copy,
+  Download,
   FileText,
   Layers,
   Loader2,
@@ -32,7 +33,11 @@ import {
   saveChatMessage,
   semanticSearch,
 } from '../services/chatService';
-import { listMemories } from '../services/memoryService';
+import {
+  downloadMemoryBlob,
+  getSignedPreviewUrl,
+  listMemories,
+} from '../services/memoryService';
 import type { MemoryFileType } from '../types';
 import type {
   DiscoveredDocument,
@@ -41,6 +46,10 @@ import type {
   SemanticSearchResult,
 } from '../types/database';
 import { copyAnswerToClipboard } from '../utils/copyAnswer';
+import {
+  detectDocumentRetrievalRequest,
+  rankMatchingMemories,
+} from '../utils/documentRetrieval';
 import { buildVaultCitationUrl, cn, formatShortDate } from '../utils/helpers';
 
 function normalizeFileType(raw: string | null | undefined): MemoryFileType {
@@ -208,6 +217,14 @@ export function AskEchoVaultPage() {
   const [searchResults, setSearchResults] = useState<SemanticSearchResult[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [pendingRetrieval, setPendingRetrieval] = useState<{
+    conversationId: string;
+    query: string;
+    matches: MemoryRow[];
+  } | null>(null);
+  const [retrievedDocsByMsgId, setRetrievedDocsByMsgId] = useState<
+    Record<string, { memory: MemoryRow; signedUrl: string }>
+  >({});
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const answerRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -295,6 +312,10 @@ export function AskEchoVaultPage() {
   const activePending =
     pendingDiscovery && pendingDiscovery.conversationId === selectedConversationId
       ? pendingDiscovery
+      : null;
+  const activePendingRetrieval =
+    pendingRetrieval && pendingRetrieval.conversationId === selectedConversationId
+      ? pendingRetrieval
       : null;
 
   useEffect(() => {
@@ -447,6 +468,73 @@ export function AskEchoVaultPage() {
       setActiveCitationKey(`${rag.citations[0].chunk_id}-1`);
     } else {
       setActiveCitationKey(null);
+    }
+  };
+
+  const deliverRetrievedDocument = async (convId: string, memory: MemoryRow) => {
+    if (!memory.storage_path) {
+      await saveChatMessage(
+        convId,
+        'assistant',
+        `**${memory.file_name ?? memory.title}** has no downloadable file attached.`,
+        [],
+      );
+      await queryClient.invalidateQueries({ queryKey: ['chat-messages', convId] });
+      return;
+    }
+
+    const signedUrl = await getSignedPreviewUrl(memory.storage_path, 300);
+    const saved = await saveChatMessage(
+      convId,
+      'assistant',
+      `Here is **${memory.file_name ?? memory.title}** from your Memory Vault.`,
+      [],
+    );
+    setRetrievedDocsByMsgId((prev) => ({
+      ...prev,
+      [saved.id]: { memory, signedUrl },
+    }));
+    await queryClient.invalidateQueries({ queryKey: ['chat-messages', convId] });
+    await queryClient.invalidateQueries({ queryKey: ['chat-conversations', authUser?.id] });
+  };
+
+  const handleSelectRetrievedMemory = async (memory: MemoryRow) => {
+    if (!activePendingRetrieval || isSending) return;
+    const { conversationId } = activePendingRetrieval;
+    setPendingRetrieval(null);
+    setIsSending(true);
+    setSendError(null);
+    try {
+      await saveChatMessage(conversationId, 'user', memory.file_name ?? memory.title, []);
+      await deliverRetrievedDocument(conversationId, memory);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to retrieve document.';
+      setSendError(msg);
+      toast({ title: 'Retrieval failed', description: msg, variant: 'error' });
+    } finally {
+      setIsSending(false);
+      setSendStatus(null);
+    }
+  };
+
+  const handleDownloadRetrievedDoc = async (memory: MemoryRow) => {
+    if (!memory.storage_path) return;
+    try {
+      const blob = await downloadMemoryBlob(memory.storage_path);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = memory.file_name ?? `${memory.title}.bin`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast({
+        title: 'Download failed',
+        description: err instanceof Error ? err.message : 'Unable to download file.',
+        variant: 'error',
+      });
     }
   };
 
@@ -712,6 +800,99 @@ export function AskEchoVaultPage() {
         }
         // User asked a completely new question instead of picking one
         setPendingDiscovery(null);
+      }
+
+      // 3b. Resolve a pending ambiguous document retrieval selection
+      if (pendingRetrieval && pendingRetrieval.conversationId === convId) {
+        const mapped: DiscoveredDocument[] = pendingRetrieval.matches.map((m) => ({
+          memory_id: m.id,
+          title: m.title,
+          file_name: m.file_name ?? m.title,
+          file_type: m.file_type ?? 'doc',
+          best_similarity: 0,
+          matching_chunks: m.chunk_count ?? 0,
+          sample_location: null,
+        }));
+        const pickedDoc = matchSuggestedDocument(trimmed, mapped);
+        if (pickedDoc) {
+          const pickedMem = pendingRetrieval.matches.find((m) => m.id === pickedDoc.memory_id);
+          setPendingRetrieval(null);
+          await saveChatMessage(convId, 'user', trimmed, []);
+          setInput('');
+          if (pickedMem) {
+            setSendStatus('Generating secure file access…');
+            await deliverRetrievedDocument(convId, pickedMem);
+          }
+          return;
+        }
+        setPendingRetrieval(null);
+      }
+
+      // 3c. Detect explicit file retrieval request (e.g. "Give me my resume", "Download my PPT")
+      const retrievalIntent = detectDocumentRetrievalRequest(trimmed);
+      if (retrievalIntent.isRetrieval) {
+        await saveChatMessage(convId, 'user', trimmed, []);
+        await queryClient.invalidateQueries({ queryKey: ['chat-messages', convId] });
+        setInput('');
+        setSendStatus('Searching your Memory Vault for matching files…');
+
+        let allUserMemories = memoriesQuery.data ?? [];
+        if (allUserMemories.length === 0) {
+          allUserMemories = await listMemories();
+          queryClient.setQueryData(['memories', authUser?.id], allUserMemories);
+        }
+
+        let matches = rankMatchingMemories(retrievalIntent.query, allUserMemories);
+        if (matches.length === 0) {
+          try {
+            const sem = await semanticSearch({
+              query: retrievalIntent.query,
+              top_k: 5,
+              similarity_threshold: 0.32,
+              file_type: fileTypeFilter || null,
+            });
+            matches = rankMatchingMemories(retrievalIntent.query, allUserMemories, sem.results);
+          } catch {
+            // Fall back to metadata matches only if semantic search is unavailable
+          }
+        }
+
+        if (matches.length === 0) {
+          await saveChatMessage(
+            convId,
+            'assistant',
+            `I couldn't find any file matching **"${retrievalIntent.query}"** in your Memory Vault.`,
+            [],
+          );
+          await queryClient.invalidateQueries({ queryKey: ['chat-messages', convId] });
+          await queryClient.invalidateQueries({ queryKey: ['chat-conversations', authUser?.id] });
+          return;
+        }
+
+        if (matches.length === 1) {
+          await deliverRetrievedDocument(convId, matches[0]);
+          return;
+        }
+
+        const topMatches = matches.slice(0, 5);
+        const listLines = topMatches
+          .map((m, idx) => `${idx + 1}. **${m.file_name ?? m.title}**`)
+          .join('\n');
+
+        await saveChatMessage(
+          convId,
+          'assistant',
+          `I found multiple matching files in your Memory Vault:\n\n${listLines}\n\nWhich file would you like to open or download?`,
+          [],
+        );
+        setPendingRetrieval({
+          conversationId: convId,
+          query: retrievalIntent.query,
+          matches: topMatches,
+        });
+        await queryClient.invalidateQueries({ queryKey: ['chat-messages', convId] });
+        await queryClient.invalidateQueries({ queryKey: ['chat-conversations', authUser?.id] });
+        return;
       }
 
       await saveChatMessage(convId, 'user', trimmed, []);
@@ -1241,6 +1422,52 @@ export function AskEchoVaultPage() {
                         />
                       </div>
 
+                      {retrievedDocsByMsgId[msg.id] && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#D4DDD1] bg-[#FAF9F6] px-4 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <FileTypeIcon
+                              type={normalizeFileType(
+                                retrievedDocsByMsgId[msg.id].memory.file_type,
+                              )}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-[13px] font-medium text-[#252923]">
+                                {retrievedDocsByMsgId[msg.id].memory.file_name ??
+                                  retrievedDocsByMsgId[msg.id].memory.title}
+                              </p>
+                              <p className="font-mono-tech text-[11px] uppercase text-[#647660]">
+                                {retrievedDocsByMsgId[msg.id].memory.file_type ?? 'document'} ·
+                                Private file
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <Link
+                              to={`/vault?memory=${encodeURIComponent(
+                                retrievedDocsByMsgId[msg.id].memory.id,
+                              )}`}
+                              className="inline-flex items-center gap-1 rounded-md border border-[#EAE9E3] bg-white px-2.5 py-1.5 text-xs font-medium text-[#252923] transition hover:border-[#879B83] hover:bg-[#EEF1EC]"
+                            >
+                              Preview
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </Link>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void handleDownloadRetrievedDoc(
+                                  retrievedDocsByMsgId[msg.id].memory,
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-md bg-[#879B83] px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-[#768A72] cursor-pointer"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              Download
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
                       {msg.citations && msg.citations.length > 0 && (
                         <div className="flex flex-wrap items-center gap-2 pt-1">
                           {msg.citations.map((cit) => {
@@ -1285,6 +1512,30 @@ export function AskEchoVaultPage() {
                     </div>
                   ),
                 )
+              )}
+
+              {/* Interactive Document Retrieval Selection Chips */}
+              {activePendingRetrieval && !isSending && (
+                <div className="rounded-lg border border-[#D4DDD1] bg-[#FAF9F6] p-3.5 space-y-2.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#647660]">
+                    Select a file to retrieve
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {activePendingRetrieval.matches.map((mem) => (
+                      <button
+                        key={mem.id}
+                        type="button"
+                        onClick={() => void handleSelectRetrievedMemory(mem)}
+                        className="inline-flex items-center gap-2 rounded-md border border-[#EAE9E3] bg-white px-3 py-1.5 text-left text-xs font-medium text-[#252923] transition hover:border-[#879B83] hover:bg-[#EEF1EC] cursor-pointer"
+                      >
+                        <FileTypeIcon type={normalizeFileType(mem.file_type)} size="sm" />
+                        <span className="max-w-[210px] truncate">
+                          {mem.file_name ?? mem.title}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {/* Interactive Document Discovery Selection Chips */}
