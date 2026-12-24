@@ -2,7 +2,7 @@
   "name": "echovault",
   "version": "0.1.0",
   "private": true,
-  "description": "EchoVault – AI-Powered Knowledge Evolution & Intelligence Platform",
+  "description": "EchoVault – AI-Powered Personal Knowledge Management Platform",
   "workspaces": [
     "frontend",
     "backend"

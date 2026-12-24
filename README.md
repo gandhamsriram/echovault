@@ -1,94 +1,135 @@
-# EchoVault – AI-Powered Knowledge Management Platform
+# EchoVault – AI-Powered Personal Knowledge Management Platform
 
-EchoVault is an AI-powered platform that helps users store, organize, search, and interact with their personal knowledge in one place.
+EchoVault is a full-stack, AI-powered personal knowledge management platform that lets users store documents and images securely, extract structured content and visual descriptions, search semantically, chat with cited sources, and explore relationships in an interactive Knowledge Graph.
 
-Users can upload documents, images, notes, and other files. AI extracts useful information, enables semantic search, and provides answers based on stored content with source references.
+---
 
-## Project Links
+## 1. Problem Statement & Solution
 
-| Component | Link |
-|---|---|
-| GitHub Repository | https://github.com/gandhamsriram/echovault |
-| Frontend | https://echovault-frontend-delta.vercel.app |
-| Backend API | https://echovault-backend.vercel.app |
-| AI Service | https://echovault-ai-sigma.vercel.app |
+**Problem:** Personal knowledge is scattered across PDFs, Word documents, slide decks, spreadsheets, notes, and screenshots. Traditional keyword search fails when users remember a concept, visual scene, or topic rather than an exact filename.
 
-## Main Features
+**Solution:** EchoVault unifies files inside a private, RLS-protected **Memory Vault**, automatically extracts text, image descriptions, and 768-dimensional embeddings via Google Gemini, and provides **Ask EchoVault** (grounded RAG chat + direct file/image retrieval) alongside an **Interactive Knowledge Graph**.
 
-- User registration and login
-- Personal document and file storage
-- AI-powered content extraction
-- Semantic search
-- AI chatbot with document-based answers
-- Source references for AI responses
-- Interactive Knowledge Graph
-- Secure user-specific data access
+---
 
-## Technology Stack
+## 2. Key Features
 
-**Frontend:** React, TypeScript, Vite, Tailwind CSS
+- **Authentication & User Isolation:** Supabase Auth (register, sign in, forgot/reset password, profile management) with strict PostgreSQL Row Level Security (`auth.uid()`).
+- **Memory Vault & File Previews:** Upload, preview, download, rename, and delete 20+ file types (`PDF`, `DOCX`, `DOC`, `PPTX`, `PPT`, `XLSX`, `XLS`, `CSV`, `ODT`, `ODS`, `ODP`, `RTF`, `EPUB`, `HTML`, `TXT`, `MD`, `PNG`, `JPG`, `JPEG`, `WEBP`).
+- **AI Content Extraction & Image Understanding:** Extracts page/slide/sheet-referenced text plus Gemini Vision OCR, visual descriptions, categories, objects, and topics for images.
+- **Semantic Search & RAG Chatbot (`Ask EchoVault`):** 768-dim `gemini-embedding-001` vector search via `pgvector` HNSW, grounded answers with clickable `[1]`/`[2]` page & slide citations, conversation history, Edit/Copy/Resend user prompts, and direct file/image retrieval (`"Give me my resume"`, `"Show cricket photos"`).
+- **Interactive Knowledge Graph:** Extracts entities and relationships into Supabase and renders both **All Documents** and **Single Document** graph views with search, type filters, neighbor highlighting, and source navigation.
 
-**Backend:** Node.js, Express, TypeScript
+---
 
-**AI Service:** Python, FastAPI, Google Gemini
+## 3. Technology Stack
 
-**Database & Authentication:** Supabase PostgreSQL, Supabase Auth
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 19, TypeScript, Vite 6, Tailwind CSS v4, TanStack Query, React Flow, PDF.js, JSZip, `docx-preview`, `xlsx` |
+| **Backend** | Node.js (>= 20), Express 5, TypeScript, Helmet, CORS |
+| **AI Service** | Python (>= 3.11), FastAPI, Google Gen AI (`gemini-3.5-flash-lite`, `gemini-embedding-001`), PyMuPDF, Pillow, Pydantic |
+| **Database & Storage** | Supabase PostgreSQL, `pgvector` (768-dim HNSW), Supabase Auth, Private Supabase Storage (`memory-files`) |
+| **Deployment** | Vercel (3 independent projects) |
 
-**Vector Search:** pgvector
+---
 
-**Deployment:** Vercel
+## 4. System Architecture
 
-## Project Structure
+```text
+Browser (React + Vite)
+   ├── Direct RLS-enforced Auth, Storage & DB queries ──▶ Supabase (Auth / Postgres / pgvector / Storage)
+   └── /api/v1/* (Bearer JWT) ──▶ Express Backend (Vercel Node)
+                                      └──▶ FastAPI AI Service (Vercel Python) ──▶ Gemini API + Supabase REST
+```
+
+---
+
+## 5. Project Folder Structure
 
 ```text
 echovault/
-│
-├── frontend/       # React frontend
-├── backend/        # Express backend API
-├── ai-service/     # Python AI service
-├── supabase/       # Database migrations
-└── docs/           # Project documentation
+├── frontend/               # React 19 + Vite + TypeScript web app
+├── backend/                # Express 5 + TypeScript API proxy & health service
+├── ai-service/             # FastAPI + Gemini extraction, embeddings, RAG & graph extraction
+├── supabase/               # SQL migrations (001–007, 009) & RLS verification scripts
+├── docs/                   # Project rules, local setup guide & Vercel deployment docs
+├── package.json            # npm workspaces root scripts
+└── README.md
 ```
 
-## Development Phases
+---
+
+## 6. AI Capabilities & RAG Workflow
+
+1. **Ingestion & Extraction:** Uploaded files are stored in the private `memory-files` bucket and extracted with location metadata (`Page N`, `Slide N`, `Sheet`, or `Image Analysis`).
+2. **Chunking & Embeddings:** Text is split into overlapping chunks (`800` tokens, `120` overlap) and embedded via `gemini-embedding-001` (`768` dimensions) into `public.memory_chunks`.
+3. **Grounded RAG & Retrieval:** User questions embed the query, retrieve top-K chunks via `match_memory_chunks` (`SECURITY INVOKER`), and generate cited answers wrapped in `<source>` prompt-injection defenses. File/image retrieval queries return direct private signed-URL cards.
+
+---
+
+## 7. Database, Authentication & Security
+
+- **RLS Everywhere:** Every user table (`profiles`, `memories`, `memory_versions`, `memory_chunks`, `chat_conversations`, `chat_messages`, `knowledge_entities`, `knowledge_relationships`, `knowledge_entity_memories`, `activity_logs`) enforces `auth.uid() = user_id`.
+- **No `service_role` in Frontend or AI User Flows:** `ai-service` forwards the caller's Bearer JWT through `UserScopedSupabaseClient`.
+- **Private File Storage:** Files use short-lived Supabase signed URLs or authenticated downloads.
+
+---
+
+## 8. Development Phases
 
 | Phase | Description | Status |
-|---|---|---|
+| :--- | :--- | :--- |
 | Phase 1 | Project Setup & Architecture | Completed |
-| Phase 2 | Frontend UI/UX Development | Completed |
+| Phase 2 | Frontend UI/UX | Completed |
 | Phase 3 | Database & Authentication | Completed |
 | Phase 4 | Memory Vault & File Uploads | Completed |
 | Phase 5 | AI Content Extraction & Embeddings | Completed |
 | Phase 6 | Semantic Search & RAG Chatbot | Completed |
 | Phase 7 | Interactive Knowledge Graph | Completed |
-| Phase 8 | Knowledge Evolution & Impact Intelligence | Cancelled |
-| Phase 9 | Cloud Deployment | Completed |
-| Phase 10 | Testing & Final Improvements | Completed |
+| Phase 8 | Vercel Deployment | Completed |
+| Phase 9 | Testing, Security & Final Polish | Completed |
 
-## Getting Started
+---
 
-Clone the repository:
+## 9. Local Setup, Environment & Execution
 
-```bash
+See the complete step-by-step instructions in [docs/LOCAL_SETUP_AND_RUN.md](docs/LOCAL_SETUP_AND_RUN.md) and engineering standards in [docs/PROJECT_RULES.md](docs/PROJECT_RULES.md).
+
+Quick start (Windows PowerShell):
+```powershell
 git clone https://github.com/gandhamsriram/echovault.git
 cd echovault
+npm install
+# Configure frontend/.env.local, backend/.env, and ai-service/.env
+npm run dev:api   # Terminal 1 (Express :4000)
+npm run dev:web   # Terminal 2 (Vite :5173)
 ```
+*(Run `uvicorn app.main:app --host 127.0.0.1 --port 8000` inside `ai-service/.venv` in Terminal 3.)*
 
-Install the required dependencies for the frontend and backend, and configure the environment variables for Supabase and Gemini.
+---
 
-Refer to the project configuration and documentation in [docs/](docs/README.md) for running each service locally.
+## 10. Testing & Troubleshooting
 
-## Deployment
+- **TypeScript & Builds:** `npm run typecheck` and `npm run build`
+- **AI Service Unit Tests:** `python -m unittest discover -s tests -v` (inside `ai-service/`)
+- **Supabase RLS Tests:** Run `supabase/test_rls_two_users.sql` in Supabase SQL Editor.
 
-The application is deployed using Vercel and Supabase:
+---
 
-- Frontend: [echovault-frontend](https://echovault-frontend-delta.vercel.app) (Vercel)
-- Backend API: [echovault-backend](https://echovault-backend.vercel.app) (Vercel)
-- AI Service: [echovault-ai](https://echovault-ai-sigma.vercel.app) (Vercel)
-- Database, Authentication & Storage: Supabase
+## 11. Vercel Deployment & Live URLs
 
-## Author
+| Component | Vercel Project | Live URL |
+| :--- | :--- | :--- |
+| **GitHub Repository** | — | https://github.com/gandhamsriram/echovault |
+| **Frontend** | `echovault-frontend` | https://echovault-frontend-delta.vercel.app |
+| **Backend API** | `echovault-backend` | https://echovault-backend.vercel.app |
+| **AI Service** | `echovault-ai` | https://echovault-ai-sigma.vercel.app |
+
+---
+
+## 12. Author
 
 **Sriram Gandham**
 
-Built with EchoVault — an AI-powered personal knowledge management platform.
+Built as a full-stack AI-powered personal knowledge management platform.
