@@ -849,28 +849,26 @@ export function AskEchoVaultPage() {
           [],
           retrievalIntent.fileTypeHint,
         );
-        // For topic/object queries (or when filename didn't match), also run semantic search
-        // over stored image descriptions, objects, topics, and OCR text.
-        if (
-          retrievalIntent.query &&
-          (matches.length === 0 || retrievalIntent.fileTypeHint === 'image')
-        ) {
+        // Only run semantic search when filename/title did not already produce a direct match.
+        // This prevents unrelated images from diluting exact filename queries like "smith pics".
+        if (matches.length === 0 && retrievalIntent.query) {
           try {
+            const semanticQuery =
+              retrievalIntent.query === 'personal photo'
+                ? 'personal_photo portrait face person selfie'
+                : retrievalIntent.query;
             const sem = await semanticSearch({
-              query: retrievalIntent.query,
-              top_k: 8,
-              similarity_threshold: retrievalIntent.fileTypeHint === 'image' ? 0.36 : 0.32,
+              query: semanticQuery,
+              top_k: 6,
+              similarity_threshold: retrievalIntent.fileTypeHint === 'image' ? 0.42 : 0.34,
               file_type: retrievalIntent.fileTypeHint ?? (fileTypeFilter || null),
             });
-            const combined = rankMatchingMemories(
+            matches = rankMatchingMemories(
               retrievalIntent.query,
               allUserMemories,
               sem.results,
               retrievalIntent.fileTypeHint,
             );
-            if (combined.length > 0) {
-              matches = combined;
-            }
           } catch {
             // Fall back to metadata matches only if semantic search is unavailable
           }

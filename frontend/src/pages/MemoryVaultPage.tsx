@@ -1079,7 +1079,7 @@ export function MemoryVaultPage() {
                         ? 'Retry processing'
                         : 'Extract & index file'}
                   </Button>
-                ) : ['docx', 'doc', 'odt', 'rtf'].includes(
+                ) : ['docx', 'doc', 'odt', 'rtf', 'png', 'jpg', 'jpeg', 'webp'].includes(
                     (selectedMemory.file_name ?? '').split('.').pop()?.toLowerCase() ?? '',
                   ) ? (
                   <Button

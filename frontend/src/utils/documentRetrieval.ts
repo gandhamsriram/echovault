@@ -204,11 +204,7 @@ export function rankMatchingMemories(
     .sort((a, b) => b.score - a.score)
     .map((item) => item.memory);
 
-  // If user asked for "personal photos" and no image matched "personal" explicitly,
-  // fall back to all user images rather than returning an empty set.
-  if (ranked.length === 0 && fileTypeHint === 'image' && query.trim() === 'personal photo') {
-    return basePool;
-  }
-
+  // Only fall back to all images when the user explicitly asked for all/uploaded images
+  // (query === ''), NOT when they asked for "personal photo" specifically.
   return ranked;
 }
